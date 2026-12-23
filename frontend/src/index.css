@@ -1,0 +1,118 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cf-canvas: #0A0A0A;
+  --cf-surface: #141414;
+  --cf-surface-elevated: #1D1D1F;
+  --cf-border-subtle: #242426;
+  --cf-maroon: #8B001C;
+  --cf-maroon-hover: #B80025;
+  --cf-maroon-dark: #4A0012;
+  --cf-ink: #FFFFFF;
+  --cf-ink-muted: #B3B3B3;
+}
+
+@layer base {
+  html {
+    background-color: var(--cf-canvas);
+    color: var(--cf-ink);
+  }
+
+  body {
+    background-color: var(--cf-canvas);
+    color: var(--cf-ink);
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  /* Prevent iOS Safari zoom on input focus while keeping desktop typography unchanged */
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  ::selection {
+    background-color: #8B001C;
+    color: #FFFFFF;
+  }
+}
+
+/* Hide native cursor on desktop fine-pointer devices only (keep I-beam for inputs) */
+@media (pointer: fine) {
+  body,
+  a,
+  button,
+  [role="button"],
+  select,
+  summary,
+  .cursor-pointer {
+    cursor: none !important;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"] {
+    cursor: text !important;
+  }
+}
+
+/* Clean subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0A0A;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #242426;
+  border-radius: 9999px;
+  border: 2px solid #0A0A0A;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8B001C;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #242426 #0A0A0A;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Keep browser autofilled inputs dark with white text */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #0A0A0A inset;
+  -webkit-text-fill-color: #FFFFFF;
+  caret-color: #FFFFFF;
+  transition: background-color 5000s ease-in-out 0s;
+}
