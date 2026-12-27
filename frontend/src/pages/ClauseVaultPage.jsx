@@ -19,8 +19,11 @@ import {
   User,
   X,
 } from 'lucide-react'
-import { computeFolderCounts, getContracts } from '../services/contracts'
+import { computeFolderCounts, createContract, getContracts } from '../services/contracts'
+import { can, getActiveDemoRole } from '../services/roles'
+import { isDemoSession } from '../services/auth'
 import { formatDate } from '../utils/formatDate'
+import AiAssistantPanel from '../components/dashboard/AiAssistantPanel'
 import { EASE_LUXURY, LUXURY_SPRING } from '../lib/motion'
 import {
   CountUpNumber,
@@ -50,7 +53,7 @@ const FOLDERS = [
 function isValidContractFile(file) {
   if (!file?.name) return false
   const lower = file.name.toLowerCase()
-  return lower.endsWith('.pdf') || lower.endsWith('.docx')
+  return lower.endsWith('.pdf') || lower.endsWith('.docx') || lower.endsWith('.txt') || lower.endsWith('.md')
 }
 
 function formatFileSize(bytes) {
@@ -66,6 +69,7 @@ function VaultStatusBadge({ status }) {
     Draft: 'bg-neutral-100 text-neutral-700 border-neutral-200',
     'In Review': 'bg-amber-50 text-amber-800 border-amber-200',
     Approved: 'bg-sky-50 text-sky-800 border-sky-200',
+    Rejected: 'bg-rose-50 text-rose-800 border-rose-200',
     Executed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Signed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   }
@@ -98,17 +102,30 @@ export default function ClauseVaultPage() {
   const [dragging, setDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState(null)
   const [uploadError, setUploadError] = useState('')
+  const [uploadFieldErrors, setUploadFieldErrors] = useState({})
+  const [uploading, setUploading] = useState(false)
+  const [uploadForm, setUploadForm] = useState({
+    title: '',
+    clientName: '',
+    category: 'MSA',
+    status: 'Draft',
+    renewalDate: '',
+    expiryDate: '',
+    paymentTerms: 'Net 30',
+    dealValue: '',
+    content: '',
+  })
 
-  const fetchContracts = () => {
+  const fetchContracts = (forceRefresh = true) => {
     setLoading(true)
     setLoadError('')
-    return getContracts()
+    return getContracts({ force: Boolean(forceRefresh) })
       .then((data) => {
         setContracts(Array.isArray(data) ? data : [])
       })
-      .catch(() => {
+      .catch((err) => {
         setContracts([])
-        setLoadError('Could not load contracts right now. Please try again.')
+        setLoadError(err?.message || 'Could not load contracts right now. Please try again.')
       })
       .finally(() => {
         setLoading(false)
@@ -116,24 +133,27 @@ export default function ClauseVaultPage() {
   }
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     setLoading(true)
     setLoadError('')
-    getContracts()
+    getContracts({ signal: controller.signal })
       .then((data) => {
-        if (active) setContracts(Array.isArray(data) ? data : [])
-      })
-      .catch(() => {
-        if (active) {
-          setContracts([])
-          setLoadError('Could not load contracts right now. Please try again.')
+        if (!controller.signal.aborted) {
+          setContracts(Array.isArray(data) ? data : [])
         }
       })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
+        setContracts([])
+        setLoadError(err?.message || 'Could not load contracts right now. Please try again.')
+      })
       .finally(() => {
-        if (active) setLoading(false)
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
       })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [])
 
@@ -141,7 +161,7 @@ export default function ClauseVaultPage() {
   useEffect(() => {
     const openId = searchParams.get('open')
     if (!openId || loading || contracts.length === 0) return
-    const target = contracts.find((contract) => contract.id === openId)
+    const target = contracts.find((contract) => String(contract.id) === String(openId))
     if (target) {
       setPreviewContract(target)
     }
@@ -168,7 +188,7 @@ export default function ClauseVaultPage() {
     }
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
-  })
+  }, [openMenuId, previewContract, uploadOpen])
 
   const folderCounts = useMemo(() => computeFolderCounts(contracts), [contracts])
 
@@ -200,17 +220,140 @@ export default function ClauseVaultPage() {
     setDragging(false)
     setSelectedFile(null)
     setUploadError('')
+    setUploadFieldErrors({})
+    setUploading(false)
+    setUploadForm({
+      title: '',
+      clientName: '',
+      category: 'MSA',
+      status: 'Draft',
+      renewalDate: '',
+      expiryDate: '',
+      paymentTerms: 'Net 30',
+      dealValue: '',
+      content: '',
+    })
   }
 
-  const acceptFile = (file) => {
+  const acceptFile = async (file) => {
     setUploadError('')
     if (!file) return
     if (!isValidContractFile(file)) {
       setSelectedFile(null)
-      setUploadError('Only PDF and DOCX files are supported.')
+      setUploadError('Supported files: PDF, DOCX, TXT, or MD.')
       return
     }
     setSelectedFile(file)
+
+    const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim()
+    setUploadForm((prev) => ({
+      ...prev,
+      title: prev.title || baseName,
+    }))
+
+    const lower = file.name.toLowerCase()
+    if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+      try {
+        const text = await file.text()
+        if (text && text.trim()) {
+          setUploadForm((prev) => ({
+            ...prev,
+            content: text.trim(),
+          }))
+        }
+      } catch {
+        // Ignore file text read failure
+      }
+    }
+  }
+
+  const validateUploadForm = () => {
+    const errors = {}
+    const isValidDate = (val) => {
+      if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return false
+      const parsed = new Date(`${val}T00:00:00`)
+      return !Number.isNaN(parsed.getTime())
+    }
+
+    if (!uploadForm.title.trim()) errors.title = 'Contract Title is required.'
+    if (!uploadForm.clientName.trim()) errors.clientName = 'Counterparty / Client is required.'
+    if (!String(uploadForm.category || '').trim()) errors.category = 'Type is required.'
+    if (!String(uploadForm.status || '').trim()) errors.status = 'Status is required.'
+    if (!uploadForm.paymentTerms.trim()) errors.paymentTerms = 'Payment Terms is required.'
+
+    const rawDeal = String(uploadForm.dealValue ?? '').trim()
+    const dealNum = Number(rawDeal)
+    if (!rawDeal || !Number.isFinite(dealNum) || dealNum <= 0) {
+      errors.dealValue = 'Deal Value ($) must be a number greater than 0.'
+    }
+
+    if (!isValidDate(uploadForm.renewalDate)) {
+      errors.renewalDate = 'Valid Renewal Date is required.'
+    }
+    if (!isValidDate(uploadForm.expiryDate)) {
+      errors.expiryDate = 'Valid Expiry Date is required.'
+    }
+    if (!uploadForm.content.trim()) {
+      errors.content = 'Contract Text / Clauses is required.'
+    }
+
+    setUploadFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
+      const labels = {
+        title: 'Contract Title',
+        clientName: 'Counterparty / Client',
+        category: 'Type',
+        status: 'Status',
+        paymentTerms: 'Payment Terms',
+        dealValue: 'Deal Value ($)',
+        renewalDate: 'Renewal Date',
+        expiryDate: 'Expiry Date',
+        content: 'Contract Text / Clauses',
+      }
+      const missingNames = Object.keys(errors).map((key) => labels[key])
+      setUploadError(`Please complete all required fields: ${missingNames.join(', ')}.`)
+      return false
+    }
+    return true
+  }
+
+  const updateUploadField = (field, value) => {
+    setUploadForm((p) => ({ ...p, [field]: value }))
+    if (uploadFieldErrors[field]) {
+      setUploadFieldErrors((prev) => {
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
+    }
+    if (uploadError) setUploadError('')
+  }
+
+  const handleCreateContract = async (event) => {
+    event.preventDefault()
+    setUploadError('')
+    if (!validateUploadForm()) return
+
+    setUploading(true)
+    try {
+      await createContract({
+        title: uploadForm.title,
+        clientName: uploadForm.clientName,
+        category: uploadForm.category,
+        status: uploadForm.status,
+        renewalDate: uploadForm.renewalDate,
+        expiryDate: uploadForm.expiryDate,
+        paymentTerms: uploadForm.paymentTerms,
+        dealValue: uploadForm.dealValue,
+        content: uploadForm.content,
+      })
+      handleCloseUpload()
+      await fetchContracts()
+    } catch (err) {
+      setUploadError(err?.message || 'Could not create contract. Please try again.')
+    } finally {
+      setUploading(false)
+    }
   }
 
   const entranceItem = getEntranceVariants(prefersReducedMotion)
@@ -249,15 +392,17 @@ export default function ClauseVaultPage() {
             />
           </div>
 
-          <motion.button
-            type="button"
-            onClick={() => setUploadOpen(true)}
-            {...buttonMotion}
-            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
-          >
-            <Upload size={15} strokeWidth={2.1} />
-            <span>Upload file</span>
-          </motion.button>
+          {can(getActiveDemoRole(), 'create') && (
+            <motion.button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              {...buttonMotion}
+              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
+            >
+              <Upload size={15} strokeWidth={2.1} />
+              <span>Upload file</span>
+            </motion.button>
+          )}
         </motion.div>
       </div>
 
@@ -426,7 +571,7 @@ export default function ClauseVaultPage() {
               </p>
               <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
                 {activeTab === 'Template' && !searchQuery.trim()
-                  ? 'Approved legal templates will appear here once connected to the backend.'
+                  ? 'Approved legal templates will appear here once published.'
                   : 'Try a different keyword or category tab.'}
               </p>
             </div>
@@ -646,6 +791,8 @@ export default function ClauseVaultPage() {
                 </p>
               </div>
 
+              <AiAssistantPanel contractId={previewContract.id} variant="light" />
+
               <div className="mt-6 flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 px-6 py-12 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#8B001C] shadow-sm">
                   <FileText size={20} strokeWidth={1.7} />
@@ -662,7 +809,7 @@ export default function ClauseVaultPage() {
         )}
       </AnimatePresence>
 
-      {/* Upload File Modal */}
+      {/* Upload / Create Contract Modal */}
       <AnimatePresence>
         {uploadOpen && (
           <div
@@ -685,7 +832,7 @@ export default function ClauseVaultPage() {
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.28, ease: EASE_LUXURY }}
-              className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-6 text-[#141413] shadow-2xl sm:p-8"
+              className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 text-[#141413] shadow-2xl sm:p-8"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -693,10 +840,10 @@ export default function ClauseVaultPage() {
                     id="vault-upload-title"
                     className="font-['Instrument_Serif',serif] text-3xl font-normal text-[#0A0A0A]"
                   >
-                    Upload file
+                    Upload contract
                   </h2>
                   <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-                    Choose a PDF or DOCX document for ClauseVault.
+                    Add a new agreement to your ClauseVault workspace.
                   </p>
                 </div>
                 <button
@@ -709,102 +856,354 @@ export default function ClauseVaultPage() {
                 </button>
               </div>
 
-              <div
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setDragging(true)
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  setDragging(false)
-                  acceptFile(event.dataTransfer.files?.[0])
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    fileInputRef.current?.click()
-                  }
-                }}
-                className={`mt-6 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-12 text-center transition-colors duration-200 ${
-                  dragging
-                    ? 'border-[#8B001C] bg-[#8B001C]/10'
-                    : 'border-neutral-300 bg-neutral-50 hover:border-[#8B001C] hover:bg-[#8B001C]/[0.03]'
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  className="hidden"
-                  onChange={(event) => {
-                    acceptFile(event.target.files?.[0])
-                    event.target.value = ''
-                  }}
-                />
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#8B001C] shadow-sm">
-                  <UploadCloud size={22} strokeWidth={1.7} />
-                </span>
-                <p className="mt-4 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#0A0A0A]">
-                  Drag and drop your file here
-                </p>
-                <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-                  or click to browse · PDF or DOCX only
-                </p>
-              </div>
-
-              {uploadError && (
+              <form onSubmit={handleCreateContract} noValidate className="mt-5 space-y-4">
                 <div
-                  role="alert"
-                  className="mt-4 rounded-xl border border-[#8B001C]/30 bg-[#8B001C]/10 px-4 py-3 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#8B001C]"
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    setDragging(true)
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setDragging(false)
+                    acceptFile(event.dataTransfer.files?.[0])
+                  }}
+                  onClick={() => fileInputRef.current?.click()}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      fileInputRef.current?.click()
+                    }
+                  }}
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-5 text-center transition-colors duration-200 ${
+                    dragging
+                      ? 'border-[#8B001C] bg-[#8B001C]/10'
+                      : 'border-neutral-300 bg-neutral-50 hover:border-[#8B001C] hover:bg-[#8B001C]/[0.03]'
+                  }`}
                 >
-                  {uploadError}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                    className="hidden"
+                    onChange={(event) => {
+                      acceptFile(event.target.files?.[0])
+                      event.target.value = ''
+                    }}
+                  />
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#8B001C] shadow-sm">
+                    <UploadCloud size={18} strokeWidth={1.8} />
+                  </span>
+                  <p className="mt-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#0A0A0A]">
+                    Optional: attach PDF, DOCX, or TXT file to prefill title/text
+                  </p>
                 </div>
-              )}
 
-              {selectedFile && (
-                <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <FileText size={18} strokeWidth={1.8} className="shrink-0 text-emerald-700" />
-                    <div className="min-w-0">
-                      <p className="truncate font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#0A0A0A]">
-                        {selectedFile.name}
-                      </p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] text-emerald-700">
-                        {formatFileSize(selectedFile.size)}
-                      </p>
+                {selectedFile && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileText size={16} strokeWidth={1.8} className="shrink-0 text-emerald-700" />
+                      <div className="min-w-0">
+                        <p className="truncate font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#0A0A0A]">
+                          {selectedFile.name}
+                        </p>
+                        <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-emerald-700">
+                          {formatFileSize(selectedFile.size)}
+                        </p>
+                      </div>
                     </div>
+                    <CheckCircle2 size={16} strokeWidth={2} className="shrink-0 text-emerald-600" />
                   </div>
-                  <CheckCircle2 size={17} strokeWidth={2} className="shrink-0 text-emerald-600" />
+                )}
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="upload-title"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Contract Title *
+                    </label>
+                    <input
+                      id="upload-title"
+                      type="text"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.title)}
+                      value={uploadForm.title}
+                      onChange={(e) => updateUploadField('title', e.target.value)}
+                      placeholder="e.g. Enterprise SaaS MSA"
+                      className={`w-full rounded-xl border px-3.5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.title
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.title && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.title}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="upload-client"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Counterparty / Client *
+                    </label>
+                    <input
+                      id="upload-client"
+                      type="text"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.clientName)}
+                      value={uploadForm.clientName}
+                      onChange={(e) => updateUploadField('clientName', e.target.value)}
+                      placeholder="e.g. Acme Global Corp"
+                      className={`w-full rounded-xl border px-3.5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.clientName
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.clientName && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.clientName}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              )}
 
-              <p className="mt-5 text-center font-['Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5C5B57]">
-                Demo mode: files are not uploaded
-              </p>
+                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+                  <div>
+                    <label
+                      htmlFor="upload-category"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Type *
+                    </label>
+                    <select
+                      id="upload-category"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.category)}
+                      value={uploadForm.category}
+                      onChange={(e) => updateUploadField('category', e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.category
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    >
+                      <option value="MSA">MSA</option>
+                      <option value="NDA">NDA</option>
+                      <option value="SOW">SOW</option>
+                      <option value="Template">Template</option>
+                    </select>
+                    {uploadFieldErrors.category && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.category}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="upload-status"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Status *
+                    </label>
+                    <select
+                      id="upload-status"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.status)}
+                      value={uploadForm.status}
+                      onChange={(e) => updateUploadField('status', e.target.value)}
+                      className={`w-full rounded-xl border px-3 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.status
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    >
+                      <option value="Draft">Draft</option>
+                      <option value="In Review">In Review</option>
+                    </select>
+                    {uploadFieldErrors.status && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.status}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="upload-payment"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Payment Terms *
+                    </label>
+                    <input
+                      id="upload-payment"
+                      type="text"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.paymentTerms)}
+                      value={uploadForm.paymentTerms}
+                      onChange={(e) => updateUploadField('paymentTerms', e.target.value)}
+                      placeholder="Net 30"
+                      className={`w-full rounded-xl border px-3 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.paymentTerms
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.paymentTerms && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.paymentTerms}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="upload-value"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Deal Value ($) *
+                    </label>
+                    <input
+                      id="upload-value"
+                      type="number"
+                      required
+                      min="0.01"
+                      step="0.01"
+                      aria-invalid={Boolean(uploadFieldErrors.dealValue)}
+                      value={uploadForm.dealValue}
+                      onChange={(e) => updateUploadField('dealValue', e.target.value)}
+                      placeholder="120000"
+                      className={`w-full rounded-xl border px-3 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.dealValue
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.dealValue && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.dealValue}
+                      </p>
+                    )}
+                  </div>
+                </div>
 
-              <div className="mt-6 flex justify-end gap-3">
-                <motion.button
-                  type="button"
-                  onClick={handleCloseUpload}
-                  {...buttonMotion}
-                  className={`rounded-full border border-neutral-200 bg-white px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#141413] transition-colors hover:border-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
-                >
-                  Close
-                </motion.button>
-                <motion.button
-                  type="button"
-                  onClick={handleCloseUpload}
-                  disabled={!selectedFile}
-                  {...buttonMotion}
-                  className={`rounded-full bg-[#8B001C] px-6 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white transition-colors hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
-                >
-                  Done
-                </motion.button>
-              </div>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="upload-renewal"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Renewal Date *
+                    </label>
+                    <input
+                      id="upload-renewal"
+                      type="date"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.renewalDate)}
+                      value={uploadForm.renewalDate}
+                      onChange={(e) => updateUploadField('renewalDate', e.target.value)}
+                      className={`w-full rounded-xl border px-3.5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.renewalDate
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.renewalDate && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.renewalDate}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="upload-expiry"
+                      className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                    >
+                      Expiry Date *
+                    </label>
+                    <input
+                      id="upload-expiry"
+                      type="date"
+                      required
+                      aria-invalid={Boolean(uploadFieldErrors.expiryDate)}
+                      value={uploadForm.expiryDate}
+                      onChange={(e) => updateUploadField('expiryDate', e.target.value)}
+                      className={`w-full rounded-xl border px-3.5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                        uploadFieldErrors.expiryDate
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    />
+                    {uploadFieldErrors.expiryDate && (
+                      <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                        {uploadFieldErrors.expiryDate}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="upload-content"
+                    className="mb-1 block font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B57]"
+                  >
+                    Contract Text / Clauses *
+                  </label>
+                  <textarea
+                    id="upload-content"
+                    required
+                    rows={5}
+                    aria-invalid={Boolean(uploadFieldErrors.content)}
+                    value={uploadForm.content}
+                    onChange={(e) => updateUploadField('content', e.target.value)}
+                    placeholder="Paste contract clauses here (scope, payment terms, liability cap, renewal window, termination notice)..."
+                    className={`w-full rounded-xl border px-3.5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#0A0A0A] outline-none focus:border-[#880826] focus:bg-white ${
+                      uploadFieldErrors.content
+                        ? 'border-[#880826] bg-[#880826]/[0.04]'
+                        : 'border-neutral-200 bg-neutral-50'
+                    }`}
+                  />
+                  {uploadFieldErrors.content && (
+                    <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#880826]">
+                      {uploadFieldErrors.content}
+                    </p>
+                  )}
+                </div>
+
+                {uploadError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#880826]/35 bg-[#880826]/10 px-4 py-3 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#880826]"
+                  >
+                    {uploadError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 pt-2">
+                  <motion.button
+                    type="button"
+                    onClick={handleCloseUpload}
+                    disabled={uploading}
+                    {...buttonMotion}
+                    className={`rounded-full border border-neutral-200 bg-white px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#141413] transition-colors hover:border-[#0A0A0A] disabled:opacity-50 ${MAROON_GLOW_HOVER}`}
+                  >
+                    Cancel
+                  </motion.button>
+                  <motion.button
+                    type="submit"
+                    disabled={uploading}
+                    {...buttonMotion}
+                    className={`rounded-full bg-[#8B001C] px-6 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white transition-colors hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
+                  >
+                    {uploading ? 'Saving...' : 'Save Contract'}
+                  </motion.button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

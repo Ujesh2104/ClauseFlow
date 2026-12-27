@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { getContracts } from '../services/contracts'
+import { can, getActiveDemoRole } from '../services/roles'
 import { approveVersion, getVersions, restoreVersion } from '../services/versions'
 import { alignClausePairs } from '../utils/diffWords'
 import { formatDate } from '../utils/formatDate'
@@ -28,6 +29,14 @@ import {
   getEntranceVariants,
   workspaceStagger,
 } from '../lib/workspaceMotion'
+
+function toId(id) {
+  return id == null ? '' : String(id)
+}
+
+function sameId(a, b) {
+  return a != null && b != null && a !== '' && b !== '' && String(a) === String(b)
+}
 
 function formatDisplayDate(iso) {
   return formatDate(iso)
@@ -126,32 +135,38 @@ export default function SnapTrailPage() {
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const loadContractsList = useCallback(() => {
+  const loadContractsList = useCallback((forceRefresh = false, signal) => {
     setContractsLoading(true)
     setContractsError('')
-    return getContracts()
+    return getContracts({ force: Boolean(forceRefresh), signal })
       .then((list) => {
+        if (signal?.aborted) return
         const safe = Array.isArray(list) ? list : []
         setContracts(safe)
         setActiveContractId((prev) => {
-          if (prev && safe.some((c) => c.id === prev)) return prev
-          return safe[0]?.id || ''
+          if (prev && safe.some((c) => sameId(c.id, prev))) return toId(prev)
+          return safe[0] ? toId(safe[0].id) : ''
         })
       })
-      .catch(() => {
+      .catch((err) => {
+        if (signal?.aborted || err?.name === 'AbortError') return
         setContracts([])
-        setContractsError('Could not load contracts right now. Please try again.')
+        setContractsError(err?.message || 'Could not load contracts right now. Please try again.')
       })
       .finally(() => {
-        setContractsLoading(false)
+        if (!signal?.aborted) {
+          setContractsLoading(false)
+        }
       })
   }, [])
 
   useEffect(() => {
-    loadContractsList()
+    const controller = new AbortController()
+    loadContractsList(false, controller.signal)
+    return () => controller.abort()
   }, [loadContractsList])
 
-  const loadVersionsForContract = useCallback((contractId) => {
+  const loadVersionsForContract = useCallback((contractId, signal) => {
     if (!contractId) {
       setVersions([])
       setSelectedVersionId('')
@@ -163,29 +178,35 @@ export default function SnapTrailPage() {
     setVersionsLoading(true)
     setVersionsError('')
     setNotice('')
-    return getVersions(contractId)
+    return getVersions(contractId, { signal })
       .then((list) => {
+        if (signal?.aborted) return
         const sorted = [...(Array.isArray(list) ? list : [])].sort(
           (a, b) => (a.number || 0) - (b.number || 0)
         )
         setVersions(sorted)
         const latest = sorted[sorted.length - 1]
         const previous = sorted.length > 1 ? sorted[sorted.length - 2] : sorted[0]
-        setSelectedVersionId(latest?.id || '')
-        setToVersionId(latest?.id || '')
-        setFromVersionId(previous?.id || '')
+        setSelectedVersionId(latest ? toId(latest.id) : '')
+        setToVersionId(latest ? toId(latest.id) : '')
+        setFromVersionId(previous ? toId(previous.id) : '')
       })
-      .catch(() => {
+      .catch((err) => {
+        if (signal?.aborted || err?.name === 'AbortError') return
         setVersions([])
-        setVersionsError('Could not load version history for this contract.')
+        setVersionsError(err?.message || 'Could not load version history for this contract.')
       })
       .finally(() => {
-        setVersionsLoading(false)
+        if (!signal?.aborted) {
+          setVersionsLoading(false)
+        }
       })
   }, [])
 
   useEffect(() => {
-    loadVersionsForContract(activeContractId)
+    const controller = new AbortController()
+    loadVersionsForContract(activeContractId, controller.signal)
+    return () => controller.abort()
   }, [activeContractId, loadVersionsForContract])
 
   useEffect(() => {
@@ -202,7 +223,7 @@ export default function SnapTrailPage() {
   }, [confirmAction, actionBusy])
 
   const activeContract = useMemo(
-    () => contracts.find((c) => c.id === activeContractId) || null,
+    () => contracts.find((c) => sameId(c.id, activeContractId)) || null,
     [contracts, activeContractId]
   )
 
@@ -212,17 +233,17 @@ export default function SnapTrailPage() {
   )
 
   const selectedVersion = useMemo(
-    () => versions.find((v) => v.id === selectedVersionId) || recentVersions[0] || null,
+    () => versions.find((v) => sameId(v.id, selectedVersionId)) || recentVersions[0] || null,
     [versions, selectedVersionId, recentVersions]
   )
 
   const fromVersion = useMemo(
-    () => versions.find((v) => v.id === fromVersionId) || null,
+    () => versions.find((v) => sameId(v.id, fromVersionId)) || null,
     [versions, fromVersionId]
   )
 
   const toVersion = useMemo(
-    () => versions.find((v) => v.id === toVersionId) || null,
+    () => versions.find((v) => sameId(v.id, toVersionId)) || null,
     [versions, toVersionId]
   )
 
@@ -247,8 +268,9 @@ export default function SnapTrailPage() {
   }
 
   const handleSelectVersionRow = (versionItem) => {
-    setSelectedVersionId(versionItem.id)
-    setToVersionId(versionItem.id)
+    const key = toId(versionItem.id)
+    setSelectedVersionId(key)
+    setToVersionId(key)
   }
 
   const handleConfirmAction = async () => {
@@ -261,10 +283,10 @@ export default function SnapTrailPage() {
           await restoreVersion(activeContractId, confirmAction.targetVersion.id)
         setVersions(syncedVersions)
         setContracts((prev) =>
-          prev.map((c) => (c.id === updatedContract.id ? updatedContract : c))
+          prev.map((c) => (sameId(c.id, updatedContract.id) ? updatedContract : c))
         )
-        setSelectedVersionId(created.id)
-        setToVersionId(created.id)
+        setSelectedVersionId(toId(created.id))
+        setToVersionId(toId(created.id))
         setNotice(
           `Restored ${confirmAction.targetVersion.version} as new version ${created.version}. History was preserved.`
         )
@@ -273,7 +295,7 @@ export default function SnapTrailPage() {
           await approveVersion(activeContractId, confirmAction.targetVersion.id)
         setVersions(syncedVersions)
         setContracts((prev) =>
-          prev.map((c) => (c.id === updatedContract.id ? updatedContract : c))
+          prev.map((c) => (sameId(c.id, updatedContract.id) ? updatedContract : c))
         )
         setNotice(`Marked ${updated.version} and ${updatedContract.name} as Approved.`)
       }
@@ -285,6 +307,7 @@ export default function SnapTrailPage() {
     }
   }
 
+  const canCompare = versions.length >= 2
   const loading = contractsLoading || versionsLoading
   const errorMessage = contractsError || versionsError
   const entranceItem = getEntranceVariants(prefersReducedMotion)
@@ -319,12 +342,12 @@ export default function SnapTrailPage() {
             <select
               id="snaptrail-contract-select"
               value={activeContractId}
-              onChange={(event) => setActiveContractId(event.target.value)}
+              onChange={(event) => setActiveContractId(toId(event.target.value))}
               disabled={contracts.length === 0}
               className="w-full appearance-none rounded-full border border-neutral-200 bg-neutral-50 py-2.5 pr-9 pl-4 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#141413] outline-none transition-colors duration-200 focus:border-[#8B001C] focus:bg-white disabled:opacity-50"
             >
               {contracts.map((contract) => (
-                <option key={contract.id} value={contract.id}>
+                <option key={contract.id} value={toId(contract.id)}>
                   {contract.name} ({contract.type})
                 </option>
               ))}
@@ -336,15 +359,17 @@ export default function SnapTrailPage() {
             />
           </div>
 
-          <motion.div {...buttonMotion}>
-            <Link
-              to="/features/clausevault"
-              className={`inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] sm:w-auto ${MAROON_GLOW_HOVER}`}
-            >
-              <Upload size={15} strokeWidth={2.1} />
-              <span>Upload</span>
-            </Link>
-          </motion.div>
+          {can(getActiveDemoRole(), 'create') && (
+            <motion.div {...buttonMotion}>
+              <Link
+                to="/features/clausevault"
+                className={`inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] sm:w-auto ${MAROON_GLOW_HOVER}`}
+              >
+                <Upload size={15} strokeWidth={2.1} />
+                <span>Upload</span>
+              </Link>
+            </motion.div>
+          )}
         </motion.div>
       </div>
 
@@ -391,7 +416,7 @@ export default function SnapTrailPage() {
             </p>
             <button
               type="button"
-              onClick={loadContractsList}
+              onClick={() => loadContractsList(true)}
               className="mt-4 rounded-full bg-[#8B001C] px-5 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white hover:bg-[#0A0A0A]"
             >
               Retry
@@ -500,9 +525,17 @@ export default function SnapTrailPage() {
                 <motion.div variants={entranceItem} className="flex flex-wrap items-center gap-3">
                   <motion.button
                     type="button"
+                    disabled={!canCompare}
+                    title={
+                      canCompare
+                        ? 'Compare two versions side by side'
+                        : 'Upload at least 2 versions to compare'
+                    }
                     onClick={() => scrollToSection('compare-section')}
-                    {...buttonMotion}
-                    className={`inline-flex items-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
+                    {...(canCompare ? buttonMotion : {})}
+                    className={`inline-flex items-center gap-2 rounded-full bg-[#8B001C] px-5 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(139,0,28,0.55)] transition-colors duration-200 hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:hover:bg-[#8B001C] ${
+                      canCompare ? MAROON_GLOW_HOVER : ''
+                    }`}
                   >
                     <FileDiff size={15} strokeWidth={2} />
                     <span>Compare versions</span>
@@ -564,7 +597,7 @@ export default function SnapTrailPage() {
                   ) : (
                     <div className="flex flex-col gap-2">
                       {recentVersions.map((ver) => {
-                        const isSelected = selectedVersion?.id === ver.id
+                        const isSelected = sameId(selectedVersion?.id, ver.id)
                         return (
                           <button
                             key={ver.id}
@@ -657,11 +690,11 @@ export default function SnapTrailPage() {
                       <select
                         id="compare-from"
                         value={fromVersionId}
-                        onChange={(event) => setFromVersionId(event.target.value)}
+                        onChange={(event) => setFromVersionId(toId(event.target.value))}
                         className="appearance-none rounded-xl border border-neutral-200 bg-neutral-50 py-2 pr-8 pl-3.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#0A0A0A] outline-none focus:border-[#8B001C] focus:bg-white"
                       >
                         {versions.map((ver) => (
-                          <option key={ver.id} value={ver.id}>
+                          <option key={ver.id} value={toId(ver.id)}>
                             {ver.version} · {formatDisplayDate(ver.date)}
                           </option>
                         ))}
@@ -685,13 +718,14 @@ export default function SnapTrailPage() {
                         id="compare-to"
                         value={toVersionId}
                         onChange={(event) => {
-                          setToVersionId(event.target.value)
-                          setSelectedVersionId(event.target.value)
+                          const nextVal = toId(event.target.value)
+                          setToVersionId(nextVal)
+                          setSelectedVersionId(nextVal)
                         }}
                         className="appearance-none rounded-xl border border-neutral-200 bg-neutral-50 py-2 pr-8 pl-3.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#0A0A0A] outline-none focus:border-[#8B001C] focus:bg-white"
                       >
                         {versions.map((ver) => (
-                          <option key={ver.id} value={ver.id}>
+                          <option key={ver.id} value={toId(ver.id)}>
                             {ver.version} · {formatDisplayDate(ver.date)}
                           </option>
                         ))}
@@ -747,37 +781,41 @@ export default function SnapTrailPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <motion.button
-                      type="button"
-                      disabled={!fromVersion}
-                      onClick={() => {
-                        setActionError('')
-                        setConfirmAction({ type: 'restore', targetVersion: fromVersion })
-                      }}
-                      {...buttonMotion}
-                      className={`inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-[#0A0A0A] transition-colors hover:border-[#8B001C] hover:text-[#8B001C] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
-                    >
-                      <RotateCcw size={13} strokeWidth={2} />
-                      <span>Restore {fromVersion?.version || ''}</span>
-                    </motion.button>
+                    {can(getActiveDemoRole(), 'edit') && (
+                      <motion.button
+                        type="button"
+                        disabled={!fromVersion}
+                        onClick={() => {
+                          setActionError('')
+                          setConfirmAction({ type: 'restore', targetVersion: fromVersion })
+                        }}
+                        {...buttonMotion}
+                        className={`inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-[#0A0A0A] transition-colors hover:border-[#8B001C] hover:text-[#8B001C] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
+                      >
+                        <RotateCcw size={13} strokeWidth={2} />
+                        <span>Restore {fromVersion?.version || ''}</span>
+                      </motion.button>
+                    )}
 
-                    <motion.button
-                      type="button"
-                      disabled={!selectedVersion || selectedVersion.status === 'Approved'}
-                      onClick={() => {
-                        setActionError('')
-                        setConfirmAction({ type: 'approve', targetVersion: selectedVersion })
-                      }}
-                      {...buttonMotion}
-                      className={`inline-flex items-center gap-2 rounded-full bg-[#8B001C] px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white transition-colors hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
-                    >
-                      <CheckCircle2 size={14} strokeWidth={2} />
-                      <span>
-                        {selectedVersion?.status === 'Approved'
-                          ? `${selectedVersion.version} Approved`
-                          : `Approve ${selectedVersion?.version || ''}`}
-                      </span>
-                    </motion.button>
+                    {can(getActiveDemoRole(), 'approve') && (
+                      <motion.button
+                        type="button"
+                        disabled={!selectedVersion || selectedVersion.status === 'Approved'}
+                        onClick={() => {
+                          setActionError('')
+                          setConfirmAction({ type: 'approve', targetVersion: selectedVersion })
+                        }}
+                        {...buttonMotion}
+                        className={`inline-flex items-center gap-2 rounded-full bg-[#8B001C] px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white transition-colors hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
+                      >
+                        <CheckCircle2 size={14} strokeWidth={2} />
+                        <span>
+                          {selectedVersion?.status === 'Approved'
+                            ? `${selectedVersion.version} Approved`
+                            : `Approve ${selectedVersion?.version || ''}`}
+                        </span>
+                      </motion.button>
+                    )}
                   </div>
                 </div>
               )}

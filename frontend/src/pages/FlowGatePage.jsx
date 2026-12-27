@@ -46,6 +46,10 @@ const STAGE_META = [
   { id: 'Executed', subtitle: 'Completed & archived', icon: ShieldCheck },
 ]
 
+function sameId(a, b) {
+  return a != null && b != null && String(a) === String(b)
+}
+
 function formatTimestamp(iso) {
   return formatDateTime(iso)
 }
@@ -115,30 +119,36 @@ export default function FlowGatePage() {
   const [confirmTransition, setConfirmTransition] = useState(null)
   const [notice, setNotice] = useState('')
 
-  const loadData = useCallback(() => {
+  const loadData = useCallback((forceRefresh = false, signal) => {
     setLoading(true)
     setLoadError('')
-    return Promise.all([getContracts(), getDemoRole()])
+    return Promise.all([getContracts({ force: Boolean(forceRefresh), signal }), getDemoRole()])
       .then(([contractList, storedRole]) => {
+        if (signal?.aborted) return
         const safeList = Array.isArray(contractList) ? contractList : []
         setContracts(safeList)
         setRole(storedRole)
         setSelectedId((prev) => {
-          if (prev && safeList.some((c) => c.id === prev)) return prev
-          return safeList[0]?.id || null
+          if (prev != null && safeList.some((c) => sameId(c.id, prev))) return prev
+          return safeList[0]?.id ?? null
         })
       })
-      .catch(() => {
+      .catch((err) => {
+        if (signal?.aborted || err?.name === 'AbortError') return
         setContracts([])
-        setLoadError('Could not load workflow contracts. Please try again.')
+        setLoadError(err?.message || 'Could not load workflow contracts. Please try again.')
       })
       .finally(() => {
-        setLoading(false)
+        if (!signal?.aborted) {
+          setLoading(false)
+        }
       })
   }, [])
 
   useEffect(() => {
-    loadData()
+    const controller = new AbortController()
+    loadData(false, controller.signal)
+    return () => controller.abort()
   }, [loadData])
 
   useEffect(() => {
@@ -194,13 +204,13 @@ export default function FlowGatePage() {
   useEffect(() => {
     if (filteredContracts.length === 0) return
     setSelectedId((prev) => {
-      if (prev && filteredContracts.some((c) => c.id === prev)) return prev
+      if (prev != null && filteredContracts.some((c) => sameId(c.id, prev))) return prev
       return filteredContracts[0].id
     })
   }, [filteredContracts])
 
   const selectedContract = useMemo(
-    () => contracts.find((c) => c.id === selectedId) || null,
+    () => contracts.find((c) => sameId(c.id, selectedId)) || null,
     [contracts, selectedId]
   )
 
@@ -237,12 +247,12 @@ export default function FlowGatePage() {
         comment,
       })
       setContracts((prev) =>
-        prev.map((item) => (item.id === result.contract.id ? result.contract : item))
+        prev.map((item) => (sameId(item.id, result.contract.id) ? result.contract : item))
       )
       setHistory(result.history)
       setComment('')
       setConfirmTransition(null)
-      setNotice(`${result.contract.name} moved to ${result.contract.status}.`)
+      setNotice(`${result.contract.name} moved to ${normalizeStage(result.contract.status)}.`)
     } catch (err) {
       setActionError(err?.message || 'Could not update contract stage.')
     } finally {
@@ -419,7 +429,7 @@ export default function FlowGatePage() {
           </p>
           <motion.button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData(true)}
             {...buttonMotion}
             className={`mt-4 rounded-full bg-[#8B001C] px-5 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white hover:bg-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
           >
@@ -474,7 +484,7 @@ export default function FlowGatePage() {
             ) : (
               <div className="mt-4 flex flex-col gap-2.5">
                 {filteredContracts.map((contract) => {
-                  const isSelected = selectedContract?.id === contract.id
+                  const isSelected = sameId(selectedContract?.id, contract.id)
                   return (
                     <button
                       key={contract.id}
@@ -844,6 +854,15 @@ export default function FlowGatePage() {
                 {currentStage} to <strong className="font-semibold text-[#0A0A0A]">{confirmTransition.toStage}</strong> as{' '}
                 {role}.
               </p>
+
+              {actionError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-xl border border-[#8B001C]/35 bg-[#8B001C]/10 px-4 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#8B001C]"
+                >
+                  {actionError}
+                </div>
+              )}
 
               <div className="mt-6 flex justify-end gap-3">
                 <motion.button

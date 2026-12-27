@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
-export function LoginForm({ onSwitchToRegister, onLoginSuccess, showRegistered = false }) {
+export function LoginForm({
+  onSwitchToRegister,
+  onLoginSuccess,
+  showRegistered = false,
+  prefillCredentials = null,
+}) {
   const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -12,13 +17,21 @@ export function LoginForm({ onSwitchToRegister, onLoginSuccess, showRegistered =
   const [registeredVisible, setRegisteredVisible] = useState(showRegistered)
   const [submitting, setSubmitting] = useState(false)
 
-  // Always reset inputs and errors when /login mounts (e.g. after logout)
+  // Always reset inputs and errors when /login mounts (or prefill when a Demo role card is chosen)
   useEffect(() => {
+    if (prefillCredentials?.email && prefillCredentials?.password) {
+      setEmail(prefillCredentials.email)
+      setPassword(prefillCredentials.password)
+      setAuthError('')
+      setFieldErrors({})
+      setRegisteredVisible(false)
+      return
+    }
     setEmail('')
     setPassword('')
     setAuthError('')
     setFieldErrors({})
-  }, [])
+  }, [prefillCredentials])
 
   const validate = () => {
     const next = {}
@@ -54,8 +67,8 @@ export function LoginForm({ onSwitchToRegister, onLoginSuccess, showRegistered =
     try {
       const session = await login(email.trim(), password)
       onLoginSuccess(session)
-    } catch {
-      setAuthError('Incorrect email or password.')
+    } catch (err) {
+      setAuthError(err?.message || 'Incorrect email or password.')
     } finally {
       setSubmitting(false)
     }
@@ -199,7 +212,7 @@ export function LoginForm({ onSwitchToRegister, onLoginSuccess, showRegistered =
         </p>
 
         <p className="mt-3 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] leading-relaxed text-white/40">
-          Demo mode: accounts are stored locally in your browser using SHA-256 hashing.
+          Demo mode: your account is saved on this device only.
         </p>
       </div>
     </div>
@@ -345,8 +358,8 @@ export function RegisterForm({ onSwitchToLogin, onRegisteredSuccess }) {
           >
             Select role
           </label>
-          <div className="grid grid-cols-3 gap-2" id="auth-register-role" role="radiogroup" aria-label="Select role">
-            {['Admin', 'Sales', 'Legal'].map((option) => {
+          <div className="grid grid-cols-3 gap-2.5" id="auth-register-role" role="radiogroup" aria-label="Select role">
+            {['Sales', 'Legal', 'Admin'].map((option) => {
               const selected = role === option
               return (
                 <button
@@ -376,7 +389,7 @@ export function RegisterForm({ onSwitchToLogin, onRegisteredSuccess }) {
             </p>
           ) : (
             <p className="mt-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] text-white/40">
-              Demo mode: role selection
+              Select your workspace role
             </p>
           )}
         </div>
@@ -461,7 +474,7 @@ export function RegisterForm({ onSwitchToLogin, onRegisteredSuccess }) {
         </p>
 
         <p className="mt-3 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] leading-relaxed text-white/40">
-          Demo mode: accounts are stored locally in your browser using SHA-256 hashing.
+          Demo mode: your account is saved on this device only.
         </p>
       </div>
     </div>

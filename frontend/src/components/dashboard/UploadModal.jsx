@@ -176,7 +176,7 @@ export default function UploadModal({ isOpen, onClose }) {
             )}
 
             <p className="mt-5 text-center font-['Plus_Jakarta_Sans',sans-serif] text-[11px] text-white/45">
-              Demo mode: files are not uploaded
+              Select a file to preview attachment details
             </p>
 
             <div className="mt-6 flex justify-end gap-3">

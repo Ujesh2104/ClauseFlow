@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
@@ -23,6 +23,7 @@ import { getContracts } from '../services/contracts'
 import { getMembers } from '../services/roles'
 import { getAllClausesMap, getPlaybookRules } from '../services/clauses'
 import { getAuditLog } from '../services/auditLog'
+import { canAccessRoute } from '../services/roles'
 import { evaluatePlaybookRules } from '../utils/playbook'
 import { enrichRenewals } from '../utils/renewals'
 import { formatDate } from '../utils/formatDate'
@@ -61,32 +62,53 @@ export default function RoleDashboardPage({ role }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadDashboard = useCallback(() => {
+  const abortRef = useRef(null)
+
+  const loadDashboard = useCallback((forceRefresh = false) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setLoading(true)
     setError('')
     return Promise.all([
-      getContracts(),
-      getMembers(),
-      getAllClausesMap(),
-      getPlaybookRules(),
+      getContracts({ force: forceRefresh, signal: controller.signal }),
+      role === 'Admin' ? getMembers() : Promise.resolve([]),
+      canAccessRoute(role, '/features/risklens') ? getAllClausesMap() : Promise.resolve({}),
+      canAccessRoute(role, '/features/ruleguard') ? getPlaybookRules() : Promise.resolve({}),
     ])
       .then(async ([contractList, memberList, cMap, playbookRules]) => {
+        if (controller.signal.aborted) return
         const safeContracts = Array.isArray(contractList) ? contractList : []
         setContracts(safeContracts)
         setMembers(Array.isArray(memberList) ? memberList : [])
         setClausesMap(cMap || {})
         setRules(playbookRules || {})
-        if (role === 'Admin') {
+        if (canAccessRoute(role, '/features/audit-trail')) {
           const log = await getAuditLog(safeContracts)
-          setAuditEntries(Array.isArray(log) ? log : [])
+          if (!controller.signal.aborted) {
+            setAuditEntries(Array.isArray(log) ? log : [])
+          }
+        } else {
+          setAuditEntries([])
         }
       })
-      .catch(() => setError('Could not load dashboard summary. Please try again.'))
-      .finally(() => setLoading(false))
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
+        setError(err?.message || 'Could not load dashboard summary. Please try again.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      })
   }, [role])
 
   useEffect(() => {
-    loadDashboard()
+    loadDashboard(false)
+    return () => {
+      abortRef.current?.abort()
+    }
   }, [loadDashboard])
 
   const data = useMemo(() => {
@@ -114,7 +136,7 @@ export default function RoleDashboardPage({ role }) {
           {
             label: 'Recent activity',
             value: auditEntries.length,
-            subtitle: 'Local TrustLog events',
+            subtitle: 'Recent workspace events',
             icon: History,
           },
         ],
@@ -129,7 +151,7 @@ export default function RoleDashboardPage({ role }) {
         emptyText: 'No recent workspace activity recorded yet.',
         quickLinks: [
           { label: 'RoleKey', desc: 'Manage roles & members', to: '/features/role-based-access', icon: KeyRound },
-          { label: 'PulseBoard', desc: 'Portfolio SVG analytics', to: '/features/portfolio-analytics', icon: BarChart3 },
+          { label: 'PulseBoard', desc: 'Portfolio & risk overview', to: '/features/portfolio-analytics', icon: BarChart3 },
           { label: 'TrustLog', desc: 'Full activity timeline', to: '/features/audit-trail', icon: History },
         ],
       }
@@ -332,7 +354,7 @@ export default function RoleDashboardPage({ role }) {
           </p>
           <motion.button
             type="button"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard(true)}
             {...buttonMotion}
             className={`mt-4 rounded-full bg-[#8B001C] px-5 py-2 text-xs font-semibold text-white ${MAROON_GLOW_HOVER}`}
           >
@@ -356,7 +378,9 @@ export default function RoleDashboardPage({ role }) {
               </p>
             ) : (
               <ul className="mt-4 space-y-2.5">
-                {data.attentionItems.map((item) => (
+                {data.attentionItems
+                  .filter((item) => canAccessRoute(role, item.to))
+                  .map((item) => (
                   <li key={item.id}>
                     <Link
                       to={item.to}
@@ -387,7 +411,9 @@ export default function RoleDashboardPage({ role }) {
             </h2>
 
             <div className="mt-4 flex flex-col gap-3">
-              {data.quickLinks.map(({ label, desc, to, icon: Icon }) => (
+              {data.quickLinks
+                .filter((link) => canAccessRoute(role, link.to))
+                .map(({ label, desc, to, icon: Icon }) => (
                 <motion.div key={to} {...buttonMotion}>
                   <Link
                     to={to}

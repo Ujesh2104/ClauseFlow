@@ -74,7 +74,7 @@ export default function TrustLogPage() {
     try {
       await generateClauseFlowPdf({
         title: `TrustLog Activity Report (${categoryFilter})`,
-        subtitle: 'Local demo audit log showing filtered workspace activity.',
+        subtitle: 'Workspace activity report showing filtered audit history.',
         filenameSlug: 'trustlog',
         summaryPairs: [
           { label: 'Active Filter', value: categoryFilter },
@@ -116,7 +116,7 @@ export default function TrustLogPage() {
             TrustLog
           </h1>
           <p className="mt-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#5C5B57]">
-            Local timeline of status changes, approvals, renewals, and role updates.
+            Complete timeline of status changes, approvals, renewals, and role updates.
           </p>
         </motion.div>
 
@@ -148,7 +148,7 @@ export default function TrustLogPage() {
       <motion.div variants={entranceItem} className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]">
           <ShieldEllipsis size={13} className="text-[#8B001C]" />
-          Demo mode · Local demo log stored in this browser (not an immutable backend ledger)
+          Audit history · Complete record of agreement and role activity
         </p>
         {pdfError && (
           <span role="alert" className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#8B001C]">

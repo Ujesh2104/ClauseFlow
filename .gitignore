@@ -5,12 +5,17 @@ node_modules/
 # Build outputs
 dist/
 dist-ssr/
+frontend/dist/
+backend/target/
 **/dist/
 **/dist-ssr/
+**/target/
 
 # Environment variables & secrets
 .env
 .env.*
+backend/.env
+frontend/.env
 **/.env
 **/.env.*
 

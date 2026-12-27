@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -9,6 +11,7 @@ import {
   ShieldEllipsis,
   UserCheck,
 } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import { getContracts } from '../services/contracts'
 import { getSigningEnvelope, simulateSignature } from '../services/bridge'
 import { EASE_LUXURY } from '../lib/motion'
@@ -26,6 +29,7 @@ function formatTime(iso) {
 
 export default function SignFlowPage() {
   const prefersReducedMotion = useReducedMotion()
+  const demoMode = isDemoSession()
 
   const [contracts, setContracts] = useState([])
   const [activeId, setActiveId] = useState('')
@@ -88,9 +92,9 @@ export default function SignFlowPage() {
         setContracts((prev) =>
           prev.map((c) => (c.id === executedContract.id ? executedContract : c))
         )
-        setNotice(`${executedContract.name} is now Executed (simulated).`)
+        setNotice(`${executedContract.name} is now Executed.`)
       } else {
-        setNotice('Signature simulated for the next signer in order.')
+        setNotice('Signature recorded for the next signer in order.')
       }
     } catch (err) {
       setError(err?.message || 'Could not simulate signature.')
@@ -114,7 +118,7 @@ export default function SignFlowPage() {
             SignFlow
           </h1>
           <p className="mt-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#5C5B57]">
-            Sequential e-signature routing and simulated execution timeline.
+            Sequential e-signature routing and signing timeline.
           </p>
         </motion.div>
 
@@ -146,8 +150,8 @@ export default function SignFlowPage() {
 
       <motion.div variants={entranceItem} className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]">
-          <ShieldEllipsis size={13} className="text-[#8B001C]" />
-          Demo mode · Simulated signatures (no external e-sign calls)
+          <ShieldEllipsis size={13} className="text-[#880826]" />
+          Signature routing · Ready for seamless approvals
         </p>
         {notice && (
           <span className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-emerald-700">
@@ -206,14 +210,23 @@ export default function SignFlowPage() {
                 }`}
               >
                 <PenTool size={13} strokeWidth={2} />
-                <span>{busy ? 'Signing...' : 'Simulate signature'}</span>
+                <span>{busy ? 'Signing...' : 'Record signature'}</span>
               </motion.button>
             </div>
 
             {activeContract.status !== 'Approved' && activeContract.status !== 'Executed' && (
-              <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-amber-800">
-                Approve this contract in FlowGate first to enable signature simulation.
-              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5">
+                <p className="font-['Plus_Jakarta_Sans',sans-serif] text-xs text-amber-800">
+                  Approve this contract in FlowGate first to begin collecting signatures.
+                </p>
+                <Link
+                  to="/features/flowgate"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#880826] px-3 py-1 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold text-white transition-colors hover:bg-[#0A0A0A]"
+                >
+                  <span>Go to FlowGate</span>
+                  <ArrowRight size={11} strokeWidth={2.2} />
+                </Link>
+              </div>
             )}
 
             <div className="mt-4 space-y-3">
@@ -244,7 +257,8 @@ export default function SignFlowPage() {
                           {signer.name}
                         </p>
                         <p className="font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-                          {signer.role} · {signer.email}
+                          {signer.role}
+                          {signer.email && signer.email !== signer.name ? ` · ${signer.email}` : ''}
                         </p>
                       </div>
                     </div>

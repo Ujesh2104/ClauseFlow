@@ -7,8 +7,11 @@ import {
   ChevronDown,
   Copy,
   Link2,
+  Send,
+  ShieldCheck,
   ShieldEllipsis,
 } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import { getContracts } from '../services/contracts'
 import {
   WEBHOOK_ENDPOINTS,
@@ -17,6 +20,7 @@ import {
   getEventPreviewStatus,
   getHookPointState,
   saveHookPointAddress,
+  sendTestWebhookEvent,
   toggleHookPointEvent,
 } from '../services/bridge'
 import { formatDate } from '../utils/formatDate'
@@ -30,12 +34,16 @@ import {
 
 export default function HookPointPage() {
   const prefersReducedMotion = useReducedMotion()
+  const demoMode = isDemoSession()
 
   const [contracts, setContracts] = useState([])
   const [enabledEvents, setEnabledEvents] = useState({})
   const [appAddress, setAppAddress] = useState('')
   const [savedNotice, setSavedNotice] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [savingAddress, setSavingAddress] = useState(false)
+  const [sendingTest, setSendingTest] = useState(false)
+  const [testResult, setTestResult] = useState(null)
   const [selectedEventId, setSelectedEventId] = useState(WEBHOOK_EVENTS[0].id)
   const [devOpen, setDevOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -49,6 +57,7 @@ export default function HookPointPage() {
         setAppAddress(hp.appAddress || '')
         setContracts(Array.isArray(list) ? list : [])
       })
+      .catch((err) => setSaveError(err?.message || 'Could not load webhook settings.'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -57,18 +66,28 @@ export default function HookPointPage() {
   }, [loadState])
 
   const handleToggle = async (eventId) => {
-    const next = await toggleHookPointEvent(eventId)
-    setEnabledEvents({ ...next.enabledEvents })
+    setSaveError('')
+    setSavedNotice('')
+    try {
+      const next = await toggleHookPointEvent(eventId)
+      setEnabledEvents({ ...next.enabledEvents })
+      setSavedNotice('Alert preferences updated.')
+    } catch (err) {
+      setSaveError(err?.message || 'Could not update webhook toggle.')
+    }
   }
 
   const handleSaveAddress = async (event) => {
     event.preventDefault()
     setSavingAddress(true)
     setSavedNotice('')
+    setSaveError('')
     try {
       const next = await saveHookPointAddress(appAddress)
       setAppAddress(next.appAddress)
-      setSavedNotice('Address saved locally.')
+      setSavedNotice('Destination address saved.')
+    } catch (err) {
+      setSaveError(err?.message || 'Could not save destination address.')
     } finally {
       setSavingAddress(false)
     }
@@ -88,6 +107,27 @@ export default function HookPointPage() {
     [selectedEventId, sampleContract]
   )
 
+  const handleSendTest = async () => {
+    setSendingTest(true)
+    setTestResult(null)
+    setSaveError('')
+    try {
+      const res = await sendTestWebhookEvent({
+        eventType: selectedEventId,
+        targetUrl: appAddress,
+        contract: sampleContract,
+      })
+      setTestResult(res)
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err?.message || 'Could not send test webhook event.',
+      })
+    } finally {
+      setSendingTest(false)
+    }
+  }
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(payloadString)
@@ -102,11 +142,11 @@ export default function HookPointPage() {
   const buttonMotion = getButtonMotion(prefersReducedMotion)
 
   return (
-    <motion.div variants={workspaceStagger} initial="hidden" animate="show" className="space-y-6 pb-10 sm:space-y-8 sm:pb-12">
+    <motion.div variants={workspaceStagger} initial="hidden" animate="show" className="space-y-6 pb-12 sm:space-y-8 sm:pb-12">
       {/* Header */}
       <div className="mb-6 border-b border-black/10 pb-6 sm:mb-8 sm:pb-8">
         <motion.div variants={entranceItem}>
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8B001C]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#880826]">
             Contract Bridge
           </p>
           <h1 className="mt-1 font-['Instrument_Serif',serif] text-[clamp(2.25rem,8vw,3rem)] leading-[1.06] font-normal tracking-[-0.02em] text-[#0A0A0A]">
@@ -118,13 +158,22 @@ export default function HookPointPage() {
         </motion.div>
       </div>
 
-      <motion.p
-        variants={entranceItem}
-        className="mt-4 inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]"
-      >
-        <ShieldEllipsis size={13} className="text-[#8B001C]" />
-        Demo mode · Nothing is sent to other apps
-      </motion.p>
+      <motion.div variants={entranceItem} className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]">
+          <ShieldCheck size={13} className="text-[#880826]" />
+          <span>Smart alerts · Keep your team notified automatically</span>
+        </p>
+
+        {saveError ? (
+          <span role="alert" className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#880826]">
+            {saveError}
+          </span>
+        ) : savedNotice ? (
+          <span role="status" className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-emerald-700">
+            {savedNotice}
+          </span>
+        ) : null}
+      </motion.div>
 
       {loading ? (
         <div className="mt-8 flex min-h-[300px] items-center justify-center rounded-3xl border border-neutral-200 bg-neutral-50 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#5C5B57]">
@@ -139,7 +188,7 @@ export default function HookPointPage() {
           <div className="space-y-6 xl:col-span-6">
             <section className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-[0_8px_28px_-16px_rgba(0,0,0,0.08)] sm:p-6">
               <div className="flex items-center gap-2 border-b border-neutral-200 pb-4">
-                <Bell size={16} className="text-[#8B001C]" />
+                <Bell size={16} className="text-[#880826]" />
                 <h2 className="font-['Instrument_Serif',serif] text-2xl font-normal text-[#0A0A0A]">
                   Automatic notifications
                 </h2>
@@ -154,7 +203,7 @@ export default function HookPointPage() {
                       key={ev.id}
                       className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 transition-colors ${
                         isSelected
-                          ? 'border-[#8B001C] bg-[#8B001C]/[0.04]'
+                          ? 'border-[#880826] bg-[#880826]/[0.04]'
                           : 'border-neutral-200 bg-neutral-50/75 hover:border-neutral-300'
                       }`}
                     >
@@ -179,7 +228,7 @@ export default function HookPointPage() {
                         onClick={() => handleToggle(ev.id)}
                         className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
                           enabled
-                            ? 'border-[#8B001C] bg-[#8B001C]'
+                            ? 'border-[#880826] bg-[#880826]'
                             : 'border-neutral-300 bg-neutral-200'
                         }`}
                       >
@@ -206,7 +255,7 @@ export default function HookPointPage() {
                 htmlFor="hookpoint-app-address"
                 className="flex items-center gap-2 font-['Instrument_Serif',serif] text-2xl font-normal text-[#0A0A0A]"
               >
-                <Link2 size={16} className="text-[#8B001C]" />
+                <Link2 size={16} className="text-[#880826]" />
                 Your app’s address
               </label>
               <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
@@ -221,31 +270,24 @@ export default function HookPointPage() {
                   onChange={(e) => {
                     setAppAddress(e.target.value)
                     if (savedNotice) setSavedNotice('')
+                    if (saveError) setSaveError('')
                   }}
                   placeholder="https://your-app.com/updates"
-                  className="flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#141413] placeholder-neutral-400 outline-none focus:border-[#8B001C] focus:bg-white"
+                  className="flex-1 rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#141413] placeholder-neutral-400 outline-none focus:border-[#880826] focus:bg-white"
                 />
                 <motion.button
                   type="submit"
                   disabled={savingAddress}
                   {...buttonMotion}
-                  className={`shrink-0 rounded-full bg-[#8B001C] px-6 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white hover:bg-[#0A0A0A] disabled:opacity-50 ${MAROON_GLOW_HOVER}`}
+                  className={`shrink-0 rounded-full bg-[#880826] px-6 py-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white hover:bg-[#0A0A0A] disabled:opacity-50 ${MAROON_GLOW_HOVER}`}
                 >
                   {savingAddress ? 'Saving...' : 'Save'}
                 </motion.button>
               </div>
-              {savedNotice && (
-                <p
-                  role="status"
-                  className="mt-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-emerald-700"
-                >
-                  {savedNotice}
-                </p>
-              )}
             </form>
           </div>
 
-          {/* Right: Solid Black Plain Preview + Collapsible Developer Details */}
+          {/* Right: Solid Black Plain Preview + Endpoint Test + Collapsible Developer Details */}
           <aside className="rounded-3xl border border-white/10 bg-[#0A0A0A] p-6 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.5)] xl:col-span-6">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -295,6 +337,49 @@ export default function HookPointPage() {
               </motion.div>
             </AnimatePresence>
 
+            {/* Quick Endpoint URL & Send Test Event (outside Developer details) */}
+            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+              <label
+                htmlFor="hookpoint-preview-url"
+                className="font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/60"
+              >
+                Destination URL
+              </label>
+              <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  id="hookpoint-preview-url"
+                  type="url"
+                  value={appAddress}
+                  onChange={(e) => {
+                    setAppAddress(e.target.value)
+                    if (testResult) setTestResult(null)
+                  }}
+                  placeholder="https://your-app.com/notifications"
+                  className="flex-1 rounded-full border border-white/15 bg-black/40 px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-white placeholder-white/40 outline-none focus:border-[#880826]"
+                />
+                <motion.button
+                  type="button"
+                  disabled={sendingTest || !appAddress.trim()}
+                  onClick={handleSendTest}
+                  {...(appAddress.trim() && !sendingTest ? buttonMotion : {})}
+                  className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#880826] px-4 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white transition-colors hover:bg-white hover:text-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-45 ${MAROON_GLOW_HOVER}`}
+                >
+                  <Send size={12} strokeWidth={2.1} />
+                  <span>{sendingTest ? 'Sending...' : 'Send test event'}</span>
+                </motion.button>
+              </div>
+              {testResult && (
+                <p
+                  role="status"
+                  className={`mt-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs ${
+                    testResult.ok ? 'text-emerald-300' : 'text-[#FF8A9E]'
+                  }`}
+                >
+                  {testResult.message}
+                </p>
+              )}
+            </div>
+
             {/* Collapsed Developer Details (closed by default) */}
             <div className="mt-6 border-t border-white/10 pt-5">
               <button
@@ -328,7 +413,7 @@ export default function HookPointPage() {
                           type="button"
                           onClick={handleCopy}
                           {...buttonMotion}
-                          className={`inline-flex items-center gap-1.5 rounded-full bg-[#8B001C] px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold text-white hover:bg-white hover:text-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full bg-[#880826] px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold text-white hover:bg-white hover:text-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
                         >
                           {copied ? <Check size={12} /> : <Copy size={12} />}
                           <span>{copied ? 'Copied' : 'Copy message'}</span>
@@ -341,7 +426,7 @@ export default function HookPointPage() {
 
                     <div>
                       <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                        Sample API addresses
+                        Integration destinations
                       </p>
                       <ul className="mt-2 space-y-2">
                         {WEBHOOK_ENDPOINTS.map((ep) => (
@@ -349,7 +434,7 @@ export default function HookPointPage() {
                             key={ep.id}
                             className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2"
                           >
-                            <span className="rounded bg-[#8B001C] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                            <span className="rounded bg-[#880826] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                               {ep.method}
                             </span>
                             <span className="truncate font-mono text-[11px] text-white/75">

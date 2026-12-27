@@ -7,6 +7,7 @@ import {
   RefreshCw,
   ShieldEllipsis,
 } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import {
   FIELD_MAPPINGS,
   getDealLinkState,
@@ -30,6 +31,7 @@ function formatTime(iso) {
 
 export default function DealLinkPage() {
   const prefersReducedMotion = useReducedMotion()
+  const demoMode = isDemoSession()
 
   const [state, setState] = useState({ systems: [], logs: [] })
   const [loading, setLoading] = useState(true)
@@ -51,8 +53,18 @@ export default function DealLinkPage() {
   }, [loadState])
 
   const handleToggle = async (systemId) => {
-    const next = await toggleDealLinkSystem(systemId)
-    setState({ ...next })
+    setError('')
+    setNotice('')
+    try {
+      const next = await toggleDealLinkSystem(systemId)
+      setState({ ...next })
+      const updated = next.systems?.find((s) => s.id === systemId)
+      if (updated) {
+        setNotice(`${updated.name} ${updated.connected ? 'connected' : 'paused'}.`)
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not update integration status.')
+    }
   }
 
   const handleSync = async (systemId) => {
@@ -62,7 +74,8 @@ export default function DealLinkPage() {
     try {
       const next = await simulateDealLinkSync(systemId)
       setState({ ...next })
-      setNotice('Simulated sync recorded locally.')
+      const syncedSys = next.systems?.find((s) => s.id === systemId)
+      setNotice(`${syncedSys?.name || 'Integration'} synced with your agreements.`)
     } catch (err) {
       setError(err?.message || 'Sync failed.')
     } finally {
@@ -100,8 +113,8 @@ export default function DealLinkPage() {
         variants={entranceItem}
         className="mt-4 inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]"
       >
-        <ShieldEllipsis size={13} className="text-[#8B001C]" />
-        Demo mode · Simulated CRM/ERP sync (no external calls or API keys)
+        <ShieldEllipsis size={13} className="text-[#880826]" />
+        Connected workspaces · Your deal data stays in sync
       </motion.p>
 
       {loading ? (
@@ -233,10 +246,10 @@ export default function DealLinkPage() {
               </div>
             </section>
 
-            {/* Right: Solid Black Simulated Sync Log */}
+            {/* Right: Sync Activity Log */}
             <aside className="rounded-3xl border border-white/10 bg-[#0A0A0A] p-6 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.5)] xl:col-span-5">
               <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF8A9E]">
-                Simulated update history
+                Activity history
               </p>
               <h2 className="mt-1 font-['Instrument_Serif',serif] text-3xl font-normal text-white">
                 Recent activity

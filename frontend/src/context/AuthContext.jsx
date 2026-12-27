@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
+  ensureDemoAccounts,
   getCurrentUser,
   login as authLogin,
   logout as authLogout,
   register as authRegister,
+  resetDemoData as authResetDemoData,
 } from '../services/auth'
 
 const AuthContext = createContext(null)
@@ -13,6 +15,17 @@ export function AuthProvider({ children }) {
 
   const syncSession = useCallback(() => {
     setUser(getCurrentUser())
+  }, [])
+
+  // Seed demo accounts once on boot and downgrade any old self-registered Admin accounts to Sales
+  useEffect(() => {
+    let active = true
+    ensureDemoAccounts().then(() => {
+      if (active) setUser(getCurrentUser())
+    })
+    return () => {
+      active = false
+    }
   }, [])
 
   const login = useCallback(async (email, password) => {
@@ -28,6 +41,12 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     authLogout()
     setUser(null)
+  }, [])
+
+  const resetDemoData = useCallback(async () => {
+    await authResetDemoData()
+    setUser(null)
+    return { ok: true }
   }, [])
 
   // Keep auth state synced across tabs and browser Back-Forward Cache (bfcache) restores
@@ -46,11 +65,16 @@ export function AuthProvider({ children }) {
     const handlePageShow = () => {
       syncSession()
     }
+    const handleAuthChanged = () => {
+      syncSession()
+    }
     window.addEventListener('storage', handleStorage)
     window.addEventListener('pageshow', handlePageShow)
+    window.addEventListener('clauseflow:auth-changed', handleAuthChanged)
     return () => {
       window.removeEventListener('storage', handleStorage)
       window.removeEventListener('pageshow', handlePageShow)
+      window.removeEventListener('clauseflow:auth-changed', handleAuthChanged)
     }
   }, [syncSession])
 
@@ -61,9 +85,10 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      resetDemoData,
       syncSession,
     }),
-    [user, login, register, logout, syncSession]
+    [user, login, register, logout, resetDemoData, syncSession]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

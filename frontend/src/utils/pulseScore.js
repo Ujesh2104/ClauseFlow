@@ -37,12 +37,14 @@ export function calculatePulseScore({
 
   for (const clause of highRiskClauses) {
     score -= 10
+    const cleanSection = clause.section ? `${clause.section}` : 'Section'
+    const cleanTitle = clause.title || 'Flagged clause'
     deductions.push({
       id: `risk-${clause.id}`,
       category: 'High-risk clause',
-      label: `High-risk clause: ${clause.title}`,
+      label: `${cleanSection} · ${cleanTitle}`,
       points: -10,
-      detail: `${clause.section} — ${clause.reason}`,
+      detail: clause.reason || clause.text,
     })
   }
 

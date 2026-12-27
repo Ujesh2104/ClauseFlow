@@ -22,10 +22,14 @@ import {
   getMembers,
   getPermissionsMatrix,
   inviteMember,
+  isActionLocked,
   resetPermissionsToDefault,
   setDemoRole,
   setRolePermission,
 } from '../services/roles'
+import { useAuth } from '../context/AuthContext'
+import { isDemoSession } from '../services/auth'
+import AccessDeniedPage from './AccessDeniedPage'
 import { EASE_LUXURY, LUXURY_SPRING } from '../lib/motion'
 import {
   CountUpNumber,
@@ -99,6 +103,9 @@ function PermissionToggle({ enabled, locked, disabled, label, onClick, reduced }
 
 export default function RoleKeyPage() {
   const prefersReducedMotion = useReducedMotion()
+  const { user } = useAuth()
+  const isAdminUser = user?.role?.toUpperCase() === 'ADMIN'
+  const demoMode = isDemoSession()
 
   const [demoRole, setDemoRoleState] = useState('Admin')
   const [selectedRole, setSelectedRole] = useState('Admin')
@@ -118,21 +125,39 @@ export default function RoleKeyPage() {
   const [inviteBusy, setInviteBusy] = useState(false)
 
   const loadData = useCallback(() => {
+    if (!isAdminUser) {
+      setLoading(false)
+      return Promise.resolve()
+    }
     setLoading(true)
     setLoadError('')
-    return Promise.all([getDemoRole(), getPermissionsMatrix(), getMembers()])
-      .then(([activeRole, loadedMatrix, loadedMembers]) => {
-        setDemoRoleState(activeRole)
-        setMatrix(loadedMatrix)
-        setMembers(Array.isArray(loadedMembers) ? loadedMembers : [])
-      })
-      .catch(() => {
-        setLoadError('Could not load role permissions. Please try again.')
+    return Promise.allSettled([getDemoRole(), getPermissionsMatrix(), getMembers()])
+      .then(([roleResult, matrixResult, membersResult]) => {
+        if (roleResult.status === 'fulfilled') {
+          setDemoRoleState(roleResult.value)
+        }
+        if (membersResult.status === 'fulfilled') {
+          setMembers(Array.isArray(membersResult.value) ? membersResult.value : [])
+        }
+        if (matrixResult.status === 'fulfilled') {
+          setMatrix(matrixResult.value)
+        }
+
+        const errors = []
+        if (matrixResult.status === 'rejected') {
+          errors.push(matrixResult.reason?.message || 'Could not load role permissions.')
+        }
+        if (membersResult.status === 'rejected') {
+          errors.push(membersResult.reason?.message || 'Could not load workspace members.')
+        }
+        if (errors.length > 0) {
+          setLoadError(errors.join(' '))
+        }
       })
       .finally(() => {
         setLoading(false)
       })
-  }, [])
+  }, [isAdminUser])
 
   useEffect(() => {
     loadData()
@@ -150,7 +175,7 @@ export default function RoleKeyPage() {
     return () => window.removeEventListener('keydown', handleEsc)
   }, [inviteOpen, inviteBusy])
 
-  const isAdmin = can(demoRole, 'manageRoles')
+  const isAdmin = isAdminUser && can(demoRole, 'manageRoles')
 
   const memberCounts = useMemo(() => {
     const counts = { Admin: 0, Legal: 0, Sales: 0 }
@@ -184,7 +209,7 @@ export default function RoleKeyPage() {
   }
 
   const handleTogglePermission = async (role, actionId) => {
-    if (!isAdmin || role === 'Admin' || !matrix) return
+    if (!isAdmin || isActionLocked(role, actionId) || !matrix) return
     const nextVal = !matrix[role][actionId]
     const key = `${role}:${actionId}`
     setBusyKey(key)
@@ -240,7 +265,7 @@ export default function RoleKeyPage() {
       setMembers(result.members)
       setSelectedRole(inviteRole)
       setInviteOpen(false)
-      setNotice(`Added ${result.member.name} as ${result.member.role} (demo, no email sent).`)
+      setNotice(`Added ${result.member.name} as ${result.member.role}.`)
     } catch (err) {
       setInviteError(err?.message || 'Could not invite member.')
     } finally {
@@ -250,6 +275,10 @@ export default function RoleKeyPage() {
 
   const entranceItem = getEntranceVariants(prefersReducedMotion)
   const buttonMotion = getButtonMotion(prefersReducedMotion)
+
+  if (!isAdminUser) {
+    return <AccessDeniedPage role={user?.role || 'Sales'} adminOnly />
+  }
 
   return (
     <motion.div variants={workspaceStagger} initial="hidden" animate="show" className="space-y-6 pb-10 sm:space-y-8 sm:pb-12">
@@ -291,21 +320,18 @@ export default function RoleKeyPage() {
         </motion.div>
       </div>
 
-      {/* Subtle Demo Mode Note */}
-      <motion.div
-        variants={entranceItem}
-        className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-2.5"
-      >
-        <p className="inline-flex items-center gap-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-          <Lock size={13} strokeWidth={2} className="text-[#8B001C]" />
-          <span>Demo mode: real access control needs the backend</span>
-        </p>
-        {!isAdmin && (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold text-[#8B001C]">
-            Read-only as {demoRole} · Switch to Admin to edit
-          </span>
-        )}
-      </motion.div>
+      {/* Subtle Demo Mode Note — hidden when connected to real backend */}
+      {demoMode && (
+        <motion.div
+          variants={entranceItem}
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-2.5"
+        >
+          <p className="inline-flex items-center gap-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
+            <Lock size={13} strokeWidth={2} className="text-[#8B001C]" />
+            <span>Workspace preview · Role and permission settings ready for review</span>
+          </p>
+        </motion.div>
+      )}
 
       {/* Inline Toast Notice */}
       <AnimatePresence>
@@ -398,7 +424,7 @@ export default function RoleKeyPage() {
                   }`}
                 >
                   {count} {count === 1 ? 'member' : 'members'}
-                  {roleName === 'Admin' ? ' · Locked' : ''}
+                  {roleName === 'Admin' ? ' · Policy locked' : ''}
                 </p>
               </motion.button>
             </motion.div>
@@ -444,7 +470,7 @@ export default function RoleKeyPage() {
                   Permission matrix
                 </h2>
                 <p className="mt-0.5 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-                  Admin permissions are locked. Changes apply immediately to FlowGate and RenewRadar.
+                  Restricted permissions are locked by workspace policy. Changes apply across routes, buttons, and services.
                 </p>
               </div>
 
@@ -504,19 +530,27 @@ export default function RoleKeyPage() {
                       </td>
                       {ROLES.map((roleName) => {
                         const enabled = Boolean(matrix[roleName]?.[action.id])
-                        const locked = roleName === 'Admin'
+                        const locked = isActionLocked(roleName, action.id)
                         const disabled = !isAdmin || busyKey === `${roleName}:${action.id}`
                         return (
                           <td key={`${roleName}-${action.id}`} className="px-4 py-4 text-center">
-                            <div className="inline-flex items-center justify-center">
+                            <div className="inline-flex items-center justify-center gap-1.5">
                               <PermissionToggle
                                 enabled={enabled}
                                 locked={locked}
                                 disabled={disabled}
-                                label={`${roleName} ${action.label}`}
+                                label={`${roleName} ${action.label}${locked ? ' (locked)' : ''}`}
                                 onClick={() => handleTogglePermission(roleName, action.id)}
                                 reduced={prefersReducedMotion}
                               />
+                              {locked && (
+                                <Lock
+                                  size={11}
+                                  strokeWidth={2}
+                                  className="shrink-0 text-neutral-400"
+                                  aria-hidden="true"
+                                />
+                              )}
                             </div>
                           </td>
                         )
@@ -696,7 +730,7 @@ export default function RoleKeyPage() {
                     Invite member
                   </h3>
                   <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] text-xs text-[#5C5B57]">
-                    No email is sent in demo mode.
+                    Creates a workspace account with the selected role.
                   </p>
                 </div>
                 <button

@@ -3,6 +3,7 @@
 // and merges them into a unified timeline with CSV export support.
 
 import { formatDateTime } from '../utils/formatDate'
+import { canAccessRoute, getActiveDemoRole } from './roles'
 
 const AUDIT_STORAGE_KEY = 'clauseflow_audit_log'
 const WORKFLOW_HISTORY_KEY = 'clauseflow_workflow_history'
@@ -99,6 +100,9 @@ export async function recordAuditEvent({
 
 export async function getAuditLog(contracts = []) {
   await delay(100)
+  if (!canAccessRoute(getActiveDemoRole(), '/features/audit-trail')) {
+    return []
+  }
   const contractNameById = new Map(contracts.map((c) => [c.id, c.name]))
   const custom = readJson(AUDIT_STORAGE_KEY, [])
   const wfHistory = readJson(WORKFLOW_HISTORY_KEY, {})

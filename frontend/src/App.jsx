@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ReactLenis, useLenis } from 'lenis/react'
@@ -17,6 +17,8 @@ import RoleDashboardPage from './pages/RoleDashboardPage'
 import FeaturePage from './pages/FeaturePage'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { getDashboardPathForRole, getSession } from './services/auth'
+import { canAccessRoute } from './services/roles'
+import AccessDeniedPage from './pages/AccessDeniedPage'
 import ClauseVaultPage from './pages/ClauseVaultPage'
 import ClauseTreePage from './pages/ClauseTreePage'
 import SnapTrailPage from './pages/SnapTrailPage'
@@ -91,6 +93,30 @@ function RoleProtectedDashboard({ requiredRole }) {
     return <Navigate to={getDashboardPathForRole(activeSession.role)} replace />
   }
   return <RoleDashboardPage role={requiredRole} />
+}
+
+function RoleRoute({ path, children }) {
+  const { user, isAuthenticated } = useAuth()
+  const activeSession = isAuthenticated ? getSession() : null
+  if (!user || !activeSession) {
+    return <Navigate to="/login" replace state={{ returnTo: path }} />
+  }
+  if (!canAccessRoute(activeSession.role, path)) {
+    return <AccessDeniedPage role={activeSession.role} />
+  }
+  return children
+}
+
+function AdminOnlyRoute({ path, children }) {
+  const { user, isAuthenticated } = useAuth()
+  const activeSession = isAuthenticated ? getSession() : null
+  if (!user || !activeSession) {
+    return <Navigate to="/login" replace state={{ returnTo: path }} />
+  }
+  if (activeSession.role?.toUpperCase() !== 'ADMIN') {
+    return <AccessDeniedPage role={activeSession.role} adminOnly />
+  }
+  return children
 }
 
 function LandingPage({ isReady }) {
@@ -231,23 +257,24 @@ function RouteTransitionHost({ isLoading }) {
               path="/dashboard/sales"
               element={<RoleProtectedDashboard requiredRole="Sales" />}
             />
-            <Route path="/features/clausevault" element={<ClauseVaultPage />} />
-            <Route path="/features/hierarchy-tree" element={<ClauseTreePage />} />
-            <Route path="/features/version-snapshots" element={<SnapTrailPage />} />
-            <Route path="/features/flowgate" element={<FlowGatePage />} />
-            <Route path="/features/renewradar" element={<RenewRadarPage />} />
-            <Route path="/features/role-based-access" element={<RoleKeyPage />} />
-            <Route path="/features/risklens" element={<RiskLensPage />} />
-            <Route path="/features/ruleguard" element={<RuleGuardPage />} />
-            <Route path="/features/plainspeak" element={<PlainSpeakPage />} />
-            <Route path="/features/askclause" element={<AskClausePage />} />
-            <Route path="/features/redline-diff" element={<RedlineSyncPage />} />
-            <Route path="/features/e-signature" element={<SignFlowPage />} />
-            <Route path="/features/crm-erp-sync" element={<DealLinkPage />} />
-            <Route path="/features/rest-api-webhooks" element={<HookPointPage />} />
-            <Route path="/features/pulsescore" element={<PulseScorePage />} />
-            <Route path="/features/portfolio-analytics" element={<PulseBoardPage />} />
-            <Route path="/features/audit-trail" element={<TrustLogPage />} />
+            <Route path="/features/clausevault" element={<RoleRoute path="/features/clausevault"><ClauseVaultPage /></RoleRoute>} />
+            <Route path="/features/hierarchy-tree" element={<RoleRoute path="/features/hierarchy-tree"><ClauseTreePage /></RoleRoute>} />
+            <Route path="/features/version-snapshots" element={<RoleRoute path="/features/version-snapshots"><SnapTrailPage /></RoleRoute>} />
+            <Route path="/features/flowgate" element={<RoleRoute path="/features/flowgate"><FlowGatePage /></RoleRoute>} />
+            <Route path="/features/renewradar" element={<RoleRoute path="/features/renewradar"><RenewRadarPage /></RoleRoute>} />
+            <Route path="/features/role-based-access" element={<AdminOnlyRoute path="/features/role-based-access"><RoleKeyPage /></AdminOnlyRoute>} />
+            <Route path="/features/risklens" element={<RoleRoute path="/features/risklens"><RiskLensPage /></RoleRoute>} />
+            <Route path="/features/ruleguard" element={<RoleRoute path="/features/ruleguard"><RuleGuardPage /></RoleRoute>} />
+            <Route path="/features/plainspeak" element={<RoleRoute path="/features/plainspeak"><PlainSpeakPage /></RoleRoute>} />
+            <Route path="/features/askclause" element={<RoleRoute path="/features/askclause"><AskClausePage /></RoleRoute>} />
+            <Route path="/features/redline-diff" element={<RoleRoute path="/features/redline-diff"><RedlineSyncPage /></RoleRoute>} />
+            <Route path="/features/e-signature" element={<RoleRoute path="/features/e-signature"><SignFlowPage /></RoleRoute>} />
+            <Route path="/features/crm-erp-sync" element={<RoleRoute path="/features/crm-erp-sync"><DealLinkPage /></RoleRoute>} />
+            <Route path="/features/rest-api-webhooks" element={<RoleRoute path="/features/rest-api-webhooks"><HookPointPage /></RoleRoute>} />
+            <Route path="/features/pulsescore" element={<RoleRoute path="/features/pulsescore"><PulseScorePage /></RoleRoute>} />
+            <Route path="/features/contract-tailoring" element={<Navigate to="/features/pulsescore" replace />} />
+            <Route path="/features/portfolio-analytics" element={<RoleRoute path="/features/portfolio-analytics"><PulseBoardPage /></RoleRoute>} />
+            <Route path="/features/audit-trail" element={<RoleRoute path="/features/audit-trail"><TrustLogPage /></RoleRoute>} />
           </Route>
           <Route
             path="/features/:slug"
@@ -284,6 +311,7 @@ function RouteTransitionHost({ isLoading }) {
 
 export default function App() {
   const [isLoading, setIsLoading] = useState(true)
+  const handlePreloaderFinish = useCallback(() => setIsLoading(false), [])
 
   return (
     <AuthProvider>
@@ -292,7 +320,7 @@ export default function App() {
         <BrowserRouter>
           <AnimatePresence>
             {isLoading && (
-              <Preloader key="preloader" onFinish={() => setIsLoading(false)} />
+              <Preloader key="preloader" onFinish={handlePreloaderFinish} />
             )}
           </AnimatePresence>
 

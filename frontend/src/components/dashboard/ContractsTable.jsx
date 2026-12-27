@@ -1,12 +1,13 @@
 import { SearchX } from 'lucide-react'
 
-const STATUS_OPTIONS = ['All', 'Draft', 'In Review', 'Approved', 'Signed']
+const STATUS_OPTIONS = ['All', 'Draft', 'In Review', 'Approved', 'Rejected', 'Signed']
 
 export function StatusBadge({ status }) {
   const styles = {
     Draft: 'border-white/15 bg-white/[0.06] text-white/75',
     'In Review': 'border-amber-400/35 bg-amber-400/10 text-amber-200',
     Approved: 'border-sky-400/35 bg-sky-400/10 text-sky-200',
+    Rejected: 'border-rose-400/35 bg-rose-400/10 text-rose-200',
     Signed: 'border-emerald-400/35 bg-emerald-400/10 text-emerald-200',
   }
 

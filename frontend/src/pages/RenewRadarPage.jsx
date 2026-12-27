@@ -13,6 +13,7 @@ import {
   SearchX,
   X,
 } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import { getContracts, updateContractExpiry } from '../services/contracts'
 import { getReminderContractIds, setContractReminder } from '../services/renewals'
 import { ROLES, can, getDemoRole, getRolesWithAction, setDemoRole } from '../services/roles'
@@ -119,7 +120,7 @@ export default function RenewRadarPage() {
       .then(([list, reminders, storedRole]) => {
         const safe = Array.isArray(list) ? list : []
         setContracts(safe)
-        setReminderIds(new Set(Array.isArray(reminders) ? reminders : []))
+        setReminderIds(new Set(Array.isArray(reminders) ? reminders.map(String) : []))
         setRole(storedRole)
         const enriched = enrichRenewals(safe)
         setSelectedId((prev) => {
@@ -182,14 +183,19 @@ export default function RenewRadarPage() {
   }
 
   const handleToggleReminder = async (item) => {
-    const nextEnabled = !reminderIds.has(item.id)
-    const updatedIds = await setContractReminder(item.id, nextEnabled)
-    setReminderIds(new Set(updatedIds))
-    setNotice(
-      nextEnabled
-        ? 'Reminder set (demo, no email is sent)'
-        : `Reminder removed for ${item.name}.`
-    )
+    const key = String(item.id)
+    const nextEnabled = !reminderIds.has(key)
+    try {
+      const updatedIds = await setContractReminder(item.id, nextEnabled)
+      setReminderIds(new Set(updatedIds.map(String)))
+      setNotice(
+        nextEnabled
+          ? `Reminder set for ${item.name}.`
+          : `Reminder removed for ${item.name}.`
+      )
+    } catch (err) {
+      setNotice(err?.message || 'Could not update reminder.')
+    }
   }
 
   const handleOpenRenewModal = (item) => {
@@ -387,7 +393,7 @@ export default function RenewRadarPage() {
             {/* Left: Solid Black Renewal Countdown Card */}
             <section
               aria-label="Renewal countdown"
-              className="flex min-w-0 flex-col justify-between rounded-3xl border border-white/10 bg-[#0A0A0A] p-6 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.5)] xl:col-span-5"
+              className="flex min-w-0 flex-col rounded-3xl border border-white/10 bg-[#0A0A0A] p-6 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.5)] xl:col-span-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -404,7 +410,7 @@ export default function RenewRadarPage() {
               </div>
 
               {/* Shared Scale Header */}
-              <div className="mt-6">
+              <div className="mt-5">
                 <div className="mb-2 grid grid-cols-4 font-['Plus_Jakarta_Sans',sans-serif] text-[10px] font-medium text-white/45">
                   <span>Today</span>
                   <span className="text-center">30d</span>
@@ -542,7 +548,7 @@ export default function RenewRadarPage() {
               </div>
 
               {/* Legend */}
-              <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 pt-4 font-['Plus_Jakarta_Sans',sans-serif] text-[10px] text-white/55">
+              <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-white/10 pt-4 font-['Plus_Jakarta_Sans',sans-serif] text-[10px] text-white/55">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-[#D61F45]" />
                   0–30d
@@ -613,7 +619,7 @@ export default function RenewRadarPage() {
                 <div className="mt-4 flex flex-col gap-3">
                   {filteredRenewals.map((item, idx) => {
                     const isSelected = selectedId === item.id
-                    const isReminded = reminderIds.has(item.id)
+                    const isReminded = reminderIds.has(String(item.id))
                     return (
                       <motion.div
                         key={item.id}

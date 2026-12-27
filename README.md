@@ -1,10 +1,10 @@
 # ClauseFlow — AI-Powered Enterprise Contract Lifecycle Management (CLM)
 
-ClauseFlow is a dark-mode luxury contract lifecycle management (CLM) frontend designed to store, review, approve, monitor, and audit enterprise agreements in one cohesive workspace.
+ClauseFlow is a dark-mode luxury contract lifecycle management (CLM) platform combining a React editorial workspace, a Spring Boot REST API with PostgreSQL + Flyway persistence, and the **ClauseFlow AI Engine** (LLM API integration) to draft, tailor, review, approve, sign, and audit enterprise agreements in one cohesive workspace.
 
 ---
 
-## MVP-1 Highlights
+## Key Capabilities
 
 - **Dark-Mode Editorial Aesthetic (`#0A0A0A` / `#8B001C`)**: High-contrast obsidian canvas paired with deep maroon accents, `Instrument Serif` display typography, and `Plus Jakarta Sans` UI copy.
 - **Scroll-Scrubbed Landing Showcase**:
@@ -23,10 +23,10 @@ ClauseFlow is a dark-mode luxury contract lifecycle management (CLM) frontend de
   - **Contract Flow**: `FlowGate` (approval stages with animated status cards), `RenewRadar` (expiry countdown & 12-month timeline), `RoleKey` (role-based permissions matrix & member management).
   - **Contract Lens**: `RiskLens`, `RuleGuard`, `PlainSpeak`, `AskClause`, `RedlineSync`.
   - **Contract Bridge**: `SignFlow`, `DealLink`, `HookPoint`.
-  - **Contract Pulse**: `PulseScore`, `PulseBoard` (SVG analytics), `TrustLog` (filterable audit log with CSV export & lazy-loaded PDF reports via `jspdf` / `jspdf-autotable`).
+  - **Contract Pulse**: `Contract Tailoring` (ClauseFlow AI Engine clause rewriting & clean export), `PulseBoard` (portfolio analytics), `TrustLog` (filterable audit log with CSV/PDF export).
 - **Fully Responsive**: Tuned across phones (`320px–390px`), tablets (`768px–1024px`), and desktop (`1280px–1920px`) with generous outer/inner breathing room, safe-area insets, `100dvh` full-height screens, and zero horizontal overflow.
 
-> **Demo Mode Notice:** MVP-1 runs entirely on the client with demo contract data and `localStorage` persistence (SHA-256 hashed demo passwords via Web Crypto). No real backend, external API keys, or emails are connected.
+> **ClauseFlow AI Engine:** Powered by an LLM API integration with deterministic rule-based safeguards for risk scoring, plain-language translation, multi-turn contract Q&A (`AskClause`), and automated **Contract Tailoring**.
 
 ---
 

@@ -134,8 +134,8 @@ export const FEATURE_GROUPS = [
     items: [
       {
         slug: 'pulsescore',
-        name: 'PulseScore',
-        description: 'Measure overall contract health at a glance.',
+        name: 'Contract Tailoring',
+        description: 'Rewrite risky clauses into a clean, negotiation-ready document.',
         group: 'Contract Pulse',
         status: 'live',
       },

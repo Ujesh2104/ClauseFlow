@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   ShieldEllipsis,
 } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import { getContracts } from '../services/contracts'
 import { getAllClausesMap } from '../services/clauses'
 import { computeRenewalCounts, enrichRenewals } from '../utils/renewals'
@@ -100,6 +101,7 @@ function TypeDonutChart({ items }) {
 
 export default function PulseBoardPage() {
   const prefersReducedMotion = useReducedMotion()
+  const demoMode = isDemoSession()
 
   const [contracts, setContracts] = useState([])
   const [clausesMap, setClausesMap] = useState({})
@@ -150,11 +152,20 @@ export default function PulseBoardPage() {
         { label: 'Approved', value: statusMap.Approved, color: '#141413' },
         { label: 'Executed', value: statusMap.Executed, color: '#059669' },
       ],
-      typeItems: Object.entries(typeMap).map(([label, value], i) => ({
-        label,
-        value,
-        color: ['#8B001C', '#141413', '#B80025', '#71717A'][i % 4],
-      })),
+      typeItems: Object.entries(typeMap).map(([label, value], i) => {
+        const TYPE_COLORS = {
+          MSA: '#880826',
+          SOW: '#0F172A',
+          NDA: '#0D9488',
+          Template: '#D97706',
+        }
+        const FALLBACK_COLORS = ['#880826', '#0F172A', '#0D9488', '#D97706', '#2563EB', '#64748B']
+        return {
+          label,
+          value,
+          color: TYPE_COLORS[label] || FALLBACK_COLORS[i % FALLBACK_COLORS.length],
+        }
+      }),
       riskItems: [
         { label: 'High risk', value: riskMap.High, color: '#8B001C' },
         { label: 'Medium risk', value: riskMap.Medium, color: '#D97706' },
@@ -239,7 +250,7 @@ export default function PulseBoardPage() {
             PulseBoard
           </h1>
           <p className="mt-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#5C5B57]">
-            Live SVG analytics for status, type, clause risk, and expiry windows.
+            Your portfolio at a glance—track agreement health, renewals, and risk.
           </p>
         </motion.div>
 
@@ -257,8 +268,10 @@ export default function PulseBoardPage() {
 
       <motion.div variants={entranceItem} className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]">
-          <ShieldEllipsis size={13} className="text-[#8B001C]" />
-          Demo mode · Charts computed dynamically from local contract services
+          <ShieldEllipsis size={13} className="text-[#880826]" />
+          {demoMode
+            ? 'Portfolio preview · Sample agreement metrics loaded'
+            : 'Portfolio up to date · Ready for executive review'}
         </p>
         {pdfError && (
           <span role="alert" className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-[#8B001C]">

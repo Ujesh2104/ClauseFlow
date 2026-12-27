@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { canAccessRoute } from '../../services/roles'
 import { EASE_LUXURY, LUXURY_SPRING } from '../../lib/motion'
 import { getPageSwitchVariants } from '../../lib/workspaceMotion'
 
@@ -66,7 +67,7 @@ const SIDEBAR_GROUPS = [
   {
     title: 'Contract Pulse',
     links: [
-      { label: 'PulseScore', to: '/features/pulsescore', icon: Activity, soon: false },
+      { label: 'Contract Tailoring', to: '/features/pulsescore', icon: Activity, soon: false },
       { label: 'PulseBoard', to: '/features/portfolio-analytics', icon: BarChart3, soon: false },
       { label: 'TrustLog', to: '/features/audit-trail', icon: History, soon: false },
     ],
@@ -75,12 +76,23 @@ const SIDEBAR_GROUPS = [
 
 function SidebarContent({
   pathname,
+  role = 'Sales',
   onSignOut,
   onCloseMobile,
   showClose = false,
   pillLayoutId = 'workspace-sidebar-indicator',
   reduced = false,
 }) {
+  const isAdmin = String(role || '').trim().toUpperCase() === 'ADMIN'
+  const visibleGroups = SIDEBAR_GROUPS
+    .map((group) => ({
+      ...group,
+      links: group.links.filter((link) => {
+        if (link.to === '/features/role-based-access' && !isAdmin) return false
+        return canAccessRoute(role, link.to)
+      }),
+    }))
+    .filter((group) => group.links.length > 0)
   const closeTimerRef = useRef(null)
   const [optimisticPath, setOptimisticPath] = useState(null)
 
@@ -146,7 +158,11 @@ function SidebarContent({
       </div>
 
       {/* Workspace Navigation Groups */}
-      <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-6 overflow-y-auto">
+      <nav
+        aria-label="Workspace navigation"
+        data-lenis-prevent
+        className="flex flex-1 flex-col gap-6 overflow-y-auto"
+      >
         <div>
           <motion.div {...itemMotion}>
             <Link
@@ -178,7 +194,7 @@ function SidebarContent({
           </motion.div>
         </div>
 
-        {SIDEBAR_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.title}>
             <p className="mb-2.5 px-3 font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-[0.2em] text-white/35">
               {group.title}
@@ -252,9 +268,17 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
   const navigate = useNavigate()
   const outlet = useOutlet()
   const prefersReducedMotion = useReducedMotion()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
+  const activeRole = user?.role || 'Sales'
   const [mobileOpen, setMobileOpen] = useState(false)
+  const mainScrollRef = useRef(null)
   const pageVariants = getPageSwitchVariants(prefersReducedMotion)
+
+  useEffect(() => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' })
+    }
+  }, [location.pathname])
 
   useEffect(() => {
     if (!mobileOpen) return
@@ -272,11 +296,12 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
   }
 
   return (
-    <div className="flex min-h-screen overflow-x-clip bg-[#0A0A0A] text-white">
+    <div className="flex min-h-screen overflow-x-clip bg-[#0A0A0A] text-white lg:h-screen lg:overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white print:text-black">
       {/* Desktop Permanent Black Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="no-print hidden w-64 shrink-0 lg:block lg:h-full print:hidden">
         <SidebarContent
           pathname={location.pathname}
+          role={activeRole}
           onSignOut={handleSignOut}
           pillLayoutId="desktopActiveNavPill"
           reduced={prefersReducedMotion}
@@ -305,6 +330,7 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
             >
               <SidebarContent
                 pathname={location.pathname}
+                role={activeRole}
                 onSignOut={handleSignOut}
                 onCloseMobile={() => setMobileOpen(false)}
                 showClose
@@ -316,10 +342,15 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
         )}
       </AnimatePresence>
 
-      {/* Right Column: Mobile Bar + Rounded White Main Card */}
-      <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col px-4 py-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-10 lg:max-w-[1360px] lg:px-10 lg:py-10">
+      {/* Right Column: Unified Scroll Container + Mobile Bar + Rounded White Main Card */}
+      <div
+        ref={mainScrollRef}
+        data-lenis-prevent
+        className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col scroll-smooth px-4 py-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-10 lg:h-full lg:max-w-none lg:overflow-y-auto lg:px-10 lg:py-10 print:h-auto print:overflow-visible print:p-0"
+      >
+        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col lg:max-w-[1360px] print:max-w-none">
         {/* Mobile Header */}
-        <div className="mb-6 flex min-h-[48px] items-center justify-between px-1 lg:hidden">
+        <div className="no-print mb-6 flex min-h-[48px] items-center justify-between px-1 lg:hidden print:hidden">
           <Link to="/" aria-label="ClauseFlow Home" className="inline-flex min-h-[44px] items-center">
             <img
               src="/images/logo-dark.png"
@@ -338,7 +369,7 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
         </div>
 
         {/* White Rounded Main Surface Card — standardized generous breathing room across all sizes */}
-        <main className="flex-1 space-y-6 rounded-[28px] bg-white p-6 pb-10 text-[#141413] shadow-[0_24px_70px_rgba(0,0,0,0.45)] sm:space-y-8 sm:p-8 sm:pb-12 lg:p-10 lg:pb-12">
+        <main className="flex-1 space-y-6 rounded-[28px] bg-white p-6 pb-10 text-[#141413] shadow-[0_24px_70px_rgba(0,0,0,0.45)] sm:space-y-8 sm:p-8 sm:pb-12 lg:p-10 lg:pb-12 print:rounded-none print:p-0 print:shadow-none">
           {outlet ? (
             isRouteReady ? (
               <AnimatePresence mode="wait" initial={false}>
@@ -359,6 +390,7 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
             children
           )}
         </main>
+        </div>
       </div>
     </div>
   )

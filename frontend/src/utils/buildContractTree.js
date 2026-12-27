@@ -2,26 +2,32 @@
 // - A missing or unknown parentId promotes the record to a root (master agreement).
 // - Guards against self-links and multi-node circular parentId chains so every
 //   record appears exactly once with zero infinite loops.
+// - Normalizes map keys to String(id) so number vs string ID comparisons never mismatch.
+
+function toIdKey(id) {
+  return id == null ? null : String(id)
+}
 
 export function buildContractTree(contracts = []) {
   const safeList = Array.isArray(contracts) ? contracts.filter((c) => c && c.id != null) : []
 
-  // Map id -> cloned tree node
+  // Map String(id) -> cloned tree node
   const byId = new Map()
   for (const contract of safeList) {
-    byId.set(contract.id, {
+    const key = toIdKey(contract.id)
+    byId.set(key, {
       ...contract,
       children: [],
     })
   }
 
-  // Accepted parent links after cycle detection
+  // Accepted parent links after cycle detection (keyed by String(id))
   const parentById = new Map()
 
-  const wouldCreateCycle = (childId, candidateParentId) => {
-    if (candidateParentId === childId) return true
-    const visited = new Set([childId])
-    let cursor = candidateParentId
+  const wouldCreateCycle = (childKey, candidateParentKey) => {
+    if (candidateParentKey === childKey) return true
+    const visited = new Set([childKey])
+    let cursor = candidateParentKey
     while (cursor != null) {
       if (visited.has(cursor)) return true
       visited.add(cursor)
@@ -31,24 +37,26 @@ export function buildContractTree(contracts = []) {
   }
 
   for (const contract of safeList) {
-    const pid = contract.parentId
-    if (pid == null || !byId.has(pid)) {
-      parentById.set(contract.id, null)
+    const key = toIdKey(contract.id)
+    const pidKey = toIdKey(contract.parentId)
+    if (pidKey == null || !byId.has(pidKey)) {
+      parentById.set(key, null)
       continue
     }
-    if (wouldCreateCycle(contract.id, pid)) {
-      parentById.set(contract.id, null)
+    if (wouldCreateCycle(key, pidKey)) {
+      parentById.set(key, null)
       continue
     }
-    parentById.set(contract.id, pid)
+    parentById.set(key, pidKey)
   }
 
   const roots = []
   for (const contract of safeList) {
-    const node = byId.get(contract.id)
-    const parentId = parentById.get(contract.id)
-    if (parentId != null && byId.has(parentId)) {
-      byId.get(parentId).children.push(node)
+    const key = toIdKey(contract.id)
+    const node = byId.get(key)
+    const parentKey = parentById.get(key)
+    if (parentKey != null && byId.has(parentKey)) {
+      byId.get(parentKey).children.push(node)
     } else {
       roots.push(node)
     }
@@ -59,10 +67,11 @@ export function buildContractTree(contracts = []) {
 
 // Returns the ordered path from root master down to the given contract id.
 export function getContractPath(id, parentById, byId) {
-  if (id == null || !byId.has(id)) return []
+  const startKey = toIdKey(id)
+  if (startKey == null || !byId.has(startKey)) return []
   const path = []
   const visited = new Set()
-  let cursor = id
+  let cursor = startKey
   while (cursor != null && byId.has(cursor) && !visited.has(cursor)) {
     visited.add(cursor)
     path.unshift(byId.get(cursor))
@@ -71,16 +80,16 @@ export function getContractPath(id, parentById, byId) {
   return path
 }
 
-// Returns the root master id for any contract id.
+// Returns the root master id (as String) for any contract id.
 export function getRootId(id, parentById, byId) {
   const path = getContractPath(id, parentById, byId)
-  return path.length > 0 ? path[0].id : null
+  return path.length > 0 ? toIdKey(path[0].id) : null
 }
 
-// Returns ancestor ids (excluding the contract itself) so parents can be expanded.
+// Returns ancestor ids (as String, excluding the contract itself) so parents can be expanded.
 export function getAncestorIds(id, parentById, byId) {
   const path = getContractPath(id, parentById, byId)
-  return path.slice(0, -1).map((node) => node.id)
+  return path.slice(0, -1).map((node) => toIdKey(node.id))
 }
 
 // Checks whether a date string expires within the next `days` days (inclusive).
@@ -101,7 +110,8 @@ export function computeTreeSummary(contracts = [], parentById = new Map(), now =
 
   for (const contract of contracts) {
     if (!contract || contract.id == null) continue
-    if (parentById.get(contract.id) != null) {
+    const key = toIdKey(contract.id)
+    if (parentById.get(key) != null) {
       childCount += 1
     } else {
       masterCount += 1

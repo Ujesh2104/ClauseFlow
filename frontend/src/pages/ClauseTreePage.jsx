@@ -40,6 +40,14 @@ import {
   workspaceStagger,
 } from '../lib/workspaceMotion'
 
+function toId(id) {
+  return id == null ? null : String(id)
+}
+
+function sameId(a, b) {
+  return a != null && b != null && String(a) === String(b)
+}
+
 function formatDisplayDate(iso) {
   return formatDate(iso)
 }
@@ -121,9 +129,10 @@ function StatusBadge({ status, inverted = false, darkPanel = false }) {
 }
 
 function collectVisibleEdges(node, collapsedIds, edges = []) {
-  if (!node || collapsedIds.has(node.id) || node.children.length === 0) return edges
+  const nodeKey = toId(node?.id)
+  if (!node || collapsedIds.has(nodeKey) || node.children.length === 0) return edges
   for (const child of node.children) {
-    edges.push({ fromId: node.id, toId: child.id })
+    edges.push({ fromId: nodeKey, toId: toId(child.id) })
     collectVisibleEdges(child, collapsedIds, edges)
   }
   return edges
@@ -141,10 +150,11 @@ function DesktopTreeNode({
   depth = 0,
   reduced = false,
 }) {
-  const isSelected = selectedId === node.id
-  const onActivePath = pathIds.has(node.id)
+  const nodeKey = toId(node.id)
+  const isSelected = sameId(selectedId, node.id)
+  const onActivePath = pathIds.has(nodeKey)
   const hasChildren = node.children.length > 0
-  const isCollapsed = collapsedIds.has(node.id)
+  const isCollapsed = collapsedIds.has(nodeKey)
   const showChildren = hasChildren && !isCollapsed
   const nodeDelay = isRoot ? 0 : 0.45 + Math.min(depth - 1, 3) * 0.14
 
@@ -160,8 +170,8 @@ function DesktopTreeNode({
       <div className={`relative z-10 ${hasChildren ? 'pb-3' : ''}`}>
         <motion.button
           type="button"
-          ref={(el) => registerNodeRef(node.id, el)}
-          onClick={() => onSelect(node.id)}
+          ref={(el) => registerNodeRef(nodeKey, el)}
+          onClick={() => onSelect(nodeKey)}
           aria-pressed={isSelected}
           whileTap={reduced ? undefined : { scale: 0.97 }}
           className={`group flex w-[238px] flex-col rounded-2xl border p-4 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B001C] focus-visible:ring-offset-2 ${
@@ -215,7 +225,7 @@ function DesktopTreeNode({
         {hasChildren && (
           <motion.button
             type="button"
-            onClick={() => onToggleCollapse(node.id)}
+            onClick={() => onToggleCollapse(nodeKey)}
             whileTap={reduced ? undefined : { scale: 0.92 }}
             aria-expanded={!isCollapsed}
             aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} agreements under ${node.name}`}
@@ -274,10 +284,11 @@ function MobileTreeList({
   onSelect,
   onToggleCollapse,
 }) {
-  const isSelected = selectedId === node.id
-  const onActivePath = pathIds.has(node.id)
+  const nodeKey = toId(node.id)
+  const isSelected = sameId(selectedId, node.id)
+  const onActivePath = pathIds.has(nodeKey)
   const hasChildren = node.children.length > 0
-  const isCollapsed = collapsedIds.has(node.id)
+  const isCollapsed = collapsedIds.has(nodeKey)
 
   return (
     <div className={depth > 0 ? 'mt-2.5 border-l-2 border-neutral-200 pl-4' : ''}>
@@ -285,7 +296,7 @@ function MobileTreeList({
         {hasChildren ? (
           <button
             type="button"
-            onClick={() => onToggleCollapse(node.id)}
+            onClick={() => onToggleCollapse(nodeKey)}
             aria-expanded={!isCollapsed}
             aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} agreements under ${node.name}`}
             className="mt-3 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-[#141413] transition-colors hover:border-[#8B001C] hover:bg-[#8B001C] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B001C]"
@@ -302,7 +313,7 @@ function MobileTreeList({
 
         <button
           type="button"
-          onClick={() => onSelect(node.id)}
+          onClick={() => onSelect(nodeKey)}
           aria-pressed={isSelected}
           className={`flex min-w-0 flex-1 flex-col rounded-2xl border p-4 text-left transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B001C] sm:p-5 ${
             isSelected
@@ -377,25 +388,38 @@ export default function ClauseTreePage() {
   const [connectors, setConnectors] = useState([])
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
 
-  const loadContracts = useCallback(() => {
+  const abortRef = useRef(null)
+
+  const loadContracts = useCallback((forceRefresh = false) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setLoading(true)
     setLoadError('')
-    return getContracts()
+    return getContracts({ force: Boolean(forceRefresh), signal: controller.signal })
       .then((data) => {
+        if (controller.signal.aborted) return
         const list = Array.isArray(data) ? data : []
         setContracts(list)
       })
-      .catch(() => {
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
         setContracts([])
-        setLoadError('Could not load contract hierarchy. Please try again.')
+        setLoadError(err?.message || 'Could not load contract hierarchy. Please try again.')
       })
       .finally(() => {
-        setLoading(false)
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
       })
   }, [])
 
   useEffect(() => {
-    loadContracts()
+    loadContracts(false)
+    return () => {
+      abortRef.current?.abort()
+    }
   }, [loadContracts])
 
   const { roots, byId, parentById } = useMemo(() => buildContractTree(contracts), [contracts])
@@ -410,35 +434,36 @@ export default function ClauseTreePage() {
       return
     }
     setActiveRootId((prev) => {
-      if (prev && roots.some((root) => root.id === prev)) return prev
+      if (prev && roots.some((root) => sameId(root.id, prev))) return toId(prev)
       const withChildren = roots.find((root) => root.children.length > 0)
-      return (withChildren || roots[0]).id
+      return toId((withChildren || roots[0]).id)
     })
   }, [roots])
 
   // Keep a valid selected node whenever active root changes
   useEffect(() => {
-    if (!activeRootId || !byId.has(activeRootId)) return
+    const rootKey = toId(activeRootId)
+    if (!rootKey || !byId.has(rootKey)) return
     setSelectedId((prev) => {
-      if (prev && getRootId(prev, parentById, byId) === activeRootId) return prev
-      return activeRootId
+      if (prev && sameId(getRootId(prev, parentById, byId), rootKey)) return toId(prev)
+      return rootKey
     })
   }, [activeRootId, byId, parentById])
 
   const activeRoot = useMemo(
-    () => roots.find((root) => root.id === activeRootId) || null,
+    () => roots.find((root) => sameId(root.id, activeRootId)) || null,
     [roots, activeRootId]
   )
 
   const selectedContract = useMemo(
-    () => (selectedId ? byId.get(selectedId) || null : null),
+    () => (selectedId ? byId.get(toId(selectedId)) || null : null),
     [selectedId, byId]
   )
 
   const selectedParent = useMemo(() => {
     if (!selectedContract) return null
-    const pid = parentById.get(selectedContract.id)
-    return pid != null ? byId.get(pid) || null : null
+    const pid = parentById.get(toId(selectedContract.id))
+    return pid != null ? byId.get(toId(pid)) || null : null
   }, [selectedContract, parentById, byId])
 
   const activePath = useMemo(
@@ -446,12 +471,12 @@ export default function ClauseTreePage() {
     [selectedId, parentById, byId]
   )
 
-  const pathIds = useMemo(() => new Set(activePath.map((node) => node.id)), [activePath])
+  const pathIds = useMemo(() => new Set(activePath.map((node) => toId(node.id))), [activePath])
 
   const pathEdgeKeys = useMemo(() => {
     const keys = new Set()
     for (let i = 0; i < activePath.length - 1; i += 1) {
-      keys.add(`${activePath[i].id}->${activePath[i + 1].id}`)
+      keys.add(`${toId(activePath[i].id)}->${toId(activePath[i + 1].id)}`)
     }
     return keys
   }, [activePath])
@@ -487,8 +512,10 @@ export default function ClauseTreePage() {
   }, [searchOpen])
 
   const registerNodeRef = useCallback((id, el) => {
-    if (el) nodeRefs.current.set(id, el)
-    else nodeRefs.current.delete(id)
+    const key = toId(id)
+    if (!key) return
+    if (el) nodeRefs.current.set(key, el)
+    else nodeRefs.current.delete(key)
   }, [])
 
   const measureConnectors = useCallback(() => {
@@ -566,40 +593,43 @@ export default function ClauseTreePage() {
   }, [measureConnectors])
 
   const handleToggleCollapse = useCallback((nodeId) => {
+    const key = toId(nodeId)
     setCollapsedIds((prev) => {
       const next = new Set(prev)
-      if (next.has(nodeId)) next.delete(nodeId)
-      else next.add(nodeId)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
   }, [])
 
   const handleSelectSearchResult = (contractId) => {
-    const rootId = getRootId(contractId, parentById, byId)
-    const ancestors = getAncestorIds(contractId, parentById, byId)
+    const key = toId(contractId)
+    const rootId = getRootId(key, parentById, byId)
+    const ancestors = getAncestorIds(key, parentById, byId)
     if (rootId != null) setActiveRootId(rootId)
     if (ancestors.length > 0) {
       setCollapsedIds((prev) => {
         const next = new Set(prev)
-        for (const ancestorId of ancestors) next.delete(ancestorId)
+        for (const ancestorId of ancestors) next.delete(toId(ancestorId))
         return next
       })
     }
-    setSelectedId(contractId)
+    setSelectedId(key)
     setSearchOpen(false)
     setSearchQuery('')
   }
 
   const handleSelectPathNode = (nodeId) => {
-    const ancestors = getAncestorIds(nodeId, parentById, byId)
+    const key = toId(nodeId)
+    const ancestors = getAncestorIds(key, parentById, byId)
     if (ancestors.length > 0) {
       setCollapsedIds((prev) => {
         const next = new Set(prev)
-        for (const ancestorId of ancestors) next.delete(ancestorId)
+        for (const ancestorId of ancestors) next.delete(toId(ancestorId))
         return next
       })
     }
-    setSelectedId(nodeId)
+    setSelectedId(key)
   }
 
   const handleOpenContract = () => {
@@ -762,7 +792,7 @@ export default function ClauseTreePage() {
           </p>
           <motion.button
             type="button"
-            onClick={loadContracts}
+            onClick={() => loadContracts(true)}
             {...buttonMotion}
             className={`mt-4 rounded-full bg-[#8B001C] px-5 py-2 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-white transition-colors hover:bg-[#0A0A0A] ${MAROON_GLOW_HOVER}`}
           >
@@ -814,9 +844,9 @@ export default function ClauseTreePage() {
                 </label>
                 <select
                   id="master-select"
-                  value={activeRootId ?? ''}
+                  value={activeRootId != null ? String(activeRootId) : ''}
                   onChange={(event) => {
-                    const nextRoot = event.target.value
+                    const nextRoot = toId(event.target.value)
                     setActiveRootId(nextRoot)
                     setSelectedId(nextRoot)
                   }}
@@ -829,7 +859,7 @@ export default function ClauseTreePage() {
                   className="w-full appearance-none rounded-xl border border-neutral-200 bg-neutral-50 py-3 pr-10 pl-4 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#0A0A0A] outline-none transition-colors focus:border-[#8B001C] focus:bg-white"
                 >
                   {roots.map((root) => (
-                    <option key={root.id} value={root.id}>
+                    <option key={root.id} value={String(root.id)}>
                       {root.name} ({root.type})
                     </option>
                   ))}
@@ -1066,7 +1096,7 @@ export default function ClauseTreePage() {
                   </p>
                   <ol className="mt-3 flex flex-col gap-1.5">
                     {activePath.map((node, index) => {
-                      const isCurrent = node.id === selectedContract.id
+                      const isCurrent = sameId(node.id, selectedContract.id)
                       return (
                         <li key={node.id} className="flex items-center gap-2">
                           <span

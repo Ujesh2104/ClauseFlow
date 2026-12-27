@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { StatusBadge, getRiskColor } from './ContractsTable'
 import { EASE_LUXURY } from '../../lib/motion'
+import AiAssistantPanel from './AiAssistantPanel'
 
 export default function ContractDrawer({ contract, onClose }) {
   useEffect(() => {
@@ -144,6 +145,8 @@ export default function ContractDrawer({ contract, onClose }) {
                 {contract.summary}
               </p>
             </div>
+
+            <AiAssistantPanel contractId={contract.id} variant="dark" />
 
             {/* Document Preview Placeholder */}
             <div className="mt-6 flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#141416]/60 px-6 py-12 text-center">

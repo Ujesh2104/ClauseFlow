@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, X } from 'lucide-react'
 import Footer from '../components/Footer'
+import DemoSimulationModal from '../components/DemoSimulationModal'
 import { LoginForm, RegisterForm } from '../components/AuthForms'
 import { useAuth } from '../context/AuthContext'
 import { getDashboardPathForRole } from '../services/auth'
@@ -32,7 +33,7 @@ export default function AuthPage({ initialMode = null }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const { syncSession } = useAuth()
+  const { syncSession, resetDemoData } = useAuth()
   const prefersReducedMotion = useReducedMotion()
 
   const initialView = getInitialView(searchParams, initialMode)
@@ -40,6 +41,8 @@ export default function AuthPage({ initialMode = null }) {
 
   // Single view state: 'basket' | 'login' | 'register'
   const [view, setView] = useState(initialView)
+  const [demoModalOpen, setDemoModalOpen] = useState(false)
+  const [prefillCredentials, setPrefillCredentials] = useState(null)
   const [motionType, setMotionType] = useState('jump') // 'jump' | 'slide' | 'close'
   const [showRegistered, setShowRegistered] = useState(false)
   const [cardLandingSquash, setCardLandingSquash] = useState(false)
@@ -77,13 +80,14 @@ export default function AuthPage({ initialMode = null }) {
   }
 
   // JUMP OUT from basket (basket exits with squash -> card arcs in -> landing squash)
-  const handleOpen = (mode) => {
+  const handleOpen = (mode, prefill = null) => {
     if (isAnimating || view !== 'basket') return
     clearTimers()
     setHasInteracted(true)
     setIsAnimating(true)
     setShowRegistered(false)
     setCardLandingSquash(false)
+    setPrefillCredentials(prefill)
     setMotionType('jump')
     setView(mode)
 
@@ -108,6 +112,7 @@ export default function AuthPage({ initialMode = null }) {
     setCardLandingSquash(false)
     setMotionType('slide')
     setShowRegistered(registeredBanner)
+    if (nextMode !== 'login') setPrefillCredentials(null)
     setView(nextMode)
 
     if (prefersReducedMotion) {
@@ -129,6 +134,7 @@ export default function AuthPage({ initialMode = null }) {
     setIsAnimating(true)
     setCardLandingSquash(false)
     setMotionType('close')
+    setPrefillCredentials(null)
     setView('basket')
 
     if (prefersReducedMotion) {
@@ -144,6 +150,28 @@ export default function AuthPage({ initialMode = null }) {
       setShowRegistered(false)
       setIsAnimating(false)
     }, 640)
+  }
+
+  const handleSelectDemoAccount = (account) => {
+    const nextPrefill = {
+      email: account.email,
+      password: account.password,
+      role: account.role,
+      nonce: Date.now(),
+    }
+    setDemoModalOpen(false)
+    setPrefillCredentials(nextPrefill)
+    setShowRegistered(false)
+
+    if (view === 'basket') {
+      handleOpen('login', nextPrefill)
+    } else if (view !== 'login') {
+      clearTimers()
+      setHasInteracted(true)
+      setIsAnimating(false)
+      setMotionType('slide')
+      setView('login')
+    }
   }
 
   const basketVariants = prefersReducedMotion
@@ -283,6 +311,17 @@ export default function AuthPage({ initialMode = null }) {
                     Register
                   </button>
                 </div>
+
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    disabled={isAnimating}
+                    onClick={() => setDemoModalOpen(true)}
+                    className="mt-8 min-h-[46px] w-auto max-w-full rounded-full bg-[#8B001C] px-8 py-3 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A30021] disabled:pointer-events-none disabled:opacity-60"
+                  >
+                    Click for Demo Simulation
+                  </button>
+                </div>
               </motion.div>
             ) : (
               <motion.div
@@ -320,6 +359,7 @@ export default function AuthPage({ initialMode = null }) {
                     <LoginForm
                       key={location.key}
                       showRegistered={showRegistered}
+                      prefillCredentials={prefillCredentials}
                       onSwitchToRegister={() => handleSwitch('register', false)}
                       onLoginSuccess={(session) => {
                         syncSession()
@@ -336,6 +376,16 @@ export default function AuthPage({ initialMode = null }) {
                     />
                   )}
                 </motion.div>
+
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setDemoModalOpen(true)}
+                    className="mt-8 min-h-[46px] w-auto max-w-full rounded-full bg-[#8B001C] px-8 py-3 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A30021]"
+                  >
+                    Click for Demo Simulation
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -344,6 +394,16 @@ export default function AuthPage({ initialMode = null }) {
 
       {/* Global Footer Starts Below First Screen */}
       <Footer />
+
+      <DemoSimulationModal
+        isOpen={demoModalOpen}
+        onClose={() => setDemoModalOpen(false)}
+        onSelectAccount={handleSelectDemoAccount}
+        onResetDemoData={async () => {
+          await resetDemoData()
+          setPrefillCredentials(null)
+        }}
+      />
     </div>
   )
 }

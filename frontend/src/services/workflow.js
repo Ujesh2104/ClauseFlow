@@ -196,7 +196,7 @@ export async function transitionContractStatus({
     throw new Error('Please enter a comment before sending back.')
   }
 
-  const updatedContract = await updateContractStatus(contractId, rule.toStage)
+  const updatedContract = await updateContractStatus(contractId, rule.toStage, cleanComment)
 
   const store = readHistoryStore()
   const existing =

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { AlertCircle, BookOpenText, ChevronDown, ShieldEllipsis } from 'lucide-react'
+import { AlertCircle, BookOpenText, ChevronDown, ShieldEllipsis, Sparkles } from 'lucide-react'
+import { isDemoSession } from '../services/auth'
 import { getContracts } from '../services/contracts'
 import { getClauses } from '../services/clauses'
+import { getPlainSpeakTranslations } from '../services/ai'
 import { EASE_LUXURY, LUXURY_SPRING } from '../lib/motion'
 import {
   MAROON_GLOW_HOVER,
@@ -13,10 +15,12 @@ import {
 
 export default function PlainSpeakPage() {
   const prefersReducedMotion = useReducedMotion()
+  const demoMode = isDemoSession()
 
   const [contracts, setContracts] = useState([])
   const [activeContractId, setActiveContractId] = useState('')
   const [clauses, setClauses] = useState([])
+  const [analysisSource, setAnalysisSource] = useState('')
   const [selectedClauseId, setSelectedClauseId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -29,11 +33,16 @@ export default function PlainSpeakPage() {
         const safe = Array.isArray(list) ? list : []
         setContracts(safe)
         setActiveContractId((prev) =>
-          prev && safe.some((c) => c.id === prev) ? prev : safe[0]?.id || ''
+          prev && safe.some((c) => String(c.id) === String(prev)) ? prev : safe[0]?.id || ''
         )
+        if (safe.length === 0) {
+          setLoading(false)
+        }
       })
-      .catch(() => setLoadError('Could not load contracts.'))
-      .finally(() => setLoading(false))
+      .catch((err) => {
+        setLoadError(err?.message || 'Could not load contracts.')
+        setLoading(false)
+      })
   }, [])
 
   useEffect(() => {
@@ -44,22 +53,37 @@ export default function PlainSpeakPage() {
     if (!activeContractId) return
     let active = true
     setLoading(true)
-    getClauses(activeContractId)
-      .then((list) => {
+    setLoadError('')
+
+    const loader = demoMode
+      ? getClauses(activeContractId).then((list) => ({
+          analysisSource: 'DEMO',
+          clauses: list,
+        }))
+      : getPlainSpeakTranslations(activeContractId).catch(async () => {
+          const fallbackList = await getClauses(activeContractId)
+          return { analysisSource: 'STANDARD', clauses: fallbackList }
+        })
+
+    loader
+      .then((result) => {
         if (!active) return
+        const list = Array.isArray(result?.clauses) ? result.clauses : []
         setClauses(list)
+        setAnalysisSource(result?.analysisSource || (demoMode ? 'DEMO' : 'STANDARD'))
         setSelectedClauseId(list[0]?.id || null)
       })
-      .catch(() => {
-        if (active) setLoadError('Could not load clauses.')
+      .catch((err) => {
+        if (active) setLoadError(err?.message || 'Could not load clauses.')
       })
       .finally(() => {
         if (active) setLoading(false)
       })
+
     return () => {
       active = false
     }
-  }, [activeContractId])
+  }, [activeContractId, demoMode])
 
   const selectedClause = useMemo(
     () => clauses.find((c) => c.id === selectedClauseId) || clauses[0] || null,
@@ -69,12 +93,14 @@ export default function PlainSpeakPage() {
   const entranceItem = getEntranceVariants(prefersReducedMotion)
   const buttonMotion = getButtonMotion(prefersReducedMotion)
 
+  const badgeText = 'Clear language · Complex legal terms simplified for your team'
+
   return (
-    <motion.div variants={workspaceStagger} initial="hidden" animate="show" className="space-y-6 pb-10 sm:space-y-8 sm:pb-12">
+    <motion.div variants={workspaceStagger} initial="hidden" animate="show" className="space-y-6 pb-12 sm:space-y-8 sm:pb-12">
       {/* Header */}
       <div className="flex flex-col gap-5 mb-6 border-b border-black/10 pb-6 sm:mb-8 sm:pb-8 md:flex-row md:items-end md:justify-between">
         <motion.div variants={entranceItem}>
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8B001C]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#880826]">
             Contract Lens
           </p>
           <h1 className="mt-1 font-['Instrument_Serif',serif] text-[clamp(2.25rem,8vw,3rem)] leading-[1.06] font-normal tracking-[-0.02em] text-[#0A0A0A]">
@@ -93,7 +119,8 @@ export default function PlainSpeakPage() {
             id="plainspeak-contract"
             value={activeContractId}
             onChange={(e) => setActiveContractId(e.target.value)}
-            className="w-full appearance-none rounded-full border border-neutral-200 bg-neutral-50 py-2.5 pr-9 pl-4 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#141413] outline-none focus:border-[#8B001C] focus:bg-white"
+            disabled={contracts.length === 0}
+            className="w-full appearance-none rounded-full border border-neutral-200 bg-neutral-50 py-2.5 pr-9 pl-4 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#141413] outline-none focus:border-[#880826] focus:bg-white disabled:opacity-50"
           >
             {contracts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -113,17 +140,21 @@ export default function PlainSpeakPage() {
         variants={entranceItem}
         className="mt-4 inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#5C5B57]"
       >
-        <ShieldEllipsis size={13} strokeWidth={2} className="text-[#8B001C]" />
-        Demo mode · Pre-written plain-English explanations (no external AI calls)
+        {!demoMode && analysisSource === 'AI' ? (
+          <Sparkles size={13} strokeWidth={2} className="text-[#880826]" />
+        ) : (
+          <ShieldEllipsis size={13} strokeWidth={2} className="text-[#880826]" />
+        )}
+        <span>{badgeText}</span>
       </motion.p>
 
       {loading ? (
         <div className="mt-8 flex min-h-[320px] items-center justify-center rounded-3xl border border-neutral-200 bg-neutral-50 font-['Plus_Jakarta_Sans',sans-serif] text-sm text-[#5C5B57]">
-          Loading clauses...
+          Translating clauses into plain English...
         </div>
       ) : loadError ? (
         <div className="mt-8 flex min-h-[320px] flex-col items-center justify-center rounded-3xl border border-neutral-200 bg-neutral-50 text-center">
-          <AlertCircle size={22} className="text-[#8B001C]" />
+          <AlertCircle size={22} className="text-[#880826]" />
           <p className="mt-3 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold text-[#0A0A0A]">
             {loadError}
           </p>
@@ -131,7 +162,7 @@ export default function PlainSpeakPage() {
             type="button"
             onClick={loadContracts}
             {...buttonMotion}
-            className={`mt-4 rounded-full bg-[#8B001C] px-5 py-2 text-xs font-semibold text-white ${MAROON_GLOW_HOVER}`}
+            className={`mt-4 rounded-full bg-[#880826] px-5 py-2 text-xs font-semibold text-white ${MAROON_GLOW_HOVER}`}
           >
             Retry
           </motion.button>
@@ -143,7 +174,7 @@ export default function PlainSpeakPage() {
       ) : (
         <motion.div
           variants={entranceItem}
-          className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start"
+          className="mt-8 grid grid-cols-1 gap-6 pb-4 xl:grid-cols-12 xl:items-start"
         >
           {/* Left: Clickable Legal Clauses */}
           <section className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-[0_8px_28px_-16px_rgba(0,0,0,0.08)] sm:p-6 xl:col-span-6">
@@ -162,15 +193,15 @@ export default function PlainSpeakPage() {
                     aria-pressed={isSelected}
                     className={`relative flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition-colors duration-200 ${
                       isSelected
-                        ? 'border-[#8B001C] text-white'
-                        : 'border-neutral-200 bg-neutral-50/75 text-[#0A0A0A] hover:border-[#8B001C]'
+                        ? 'border-[#880826] text-white'
+                        : 'border-neutral-200 bg-neutral-50/75 text-[#0A0A0A] hover:border-[#880826]'
                     }`}
                   >
                     {isSelected && (
                       <motion.span
                         layoutId="plainspeak-active-clause"
                         transition={LUXURY_SPRING}
-                        className="pointer-events-none absolute inset-0 rounded-2xl bg-[#8B001C]"
+                        className="pointer-events-none absolute inset-0 rounded-2xl bg-[#880826]"
                       />
                     )}
                     <span
@@ -217,7 +248,7 @@ export default function PlainSpeakPage() {
                     {selectedClause.title}
                   </h2>
 
-                  <div className="mt-6 rounded-2xl border border-[#8B001C]/45 bg-[#8B001C]/20 p-5">
+                  <div className="mt-6 rounded-2xl border border-[#880826]/45 bg-[#880826]/20 p-5">
                     <p className="font-['Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/70">
                       Simple meaning
                     </p>

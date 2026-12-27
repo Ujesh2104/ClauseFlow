@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState('overview')
   const [contracts, setContracts] = useState([])
   const [loadingContracts, setLoadingContracts] = useState(true)
+  const [contractsError, setContractsError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [selectedContract, setSelectedContract] = useState(null)
@@ -45,17 +46,25 @@ export default function DashboardPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     setLoadingContracts(true)
-    getContracts()
+    setContractsError('')
+    getContracts({ signal: controller.signal })
       .then((data) => {
-        if (active) setContracts(data)
+        if (!controller.signal.aborted) setContracts(data)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
+        setContracts([])
+        setContractsError(
+          err?.message || 'Could not load contracts from the backend.'
+        )
       })
       .finally(() => {
-        if (active) setLoadingContracts(false)
+        if (!controller.signal.aborted) setLoadingContracts(false)
       })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [])
 
@@ -106,6 +115,16 @@ export default function DashboardPage() {
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+          {contractsError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2.5 rounded-2xl border border-[#C81D3D]/40 bg-[#8B001C]/20 px-4 py-3 font-['Plus_Jakarta_Sans',sans-serif] text-xs font-medium text-rose-200"
+            >
+              <AlertTriangle size={15} className="shrink-0 text-[#F46B84]" />
+              <span>{contractsError}</span>
+            </div>
+          )}
+
           {activeTab === 'overview' && (
             <>
               <KpiCards stats={stats} />

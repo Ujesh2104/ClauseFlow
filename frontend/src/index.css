@@ -116,3 +116,32 @@ input:-webkit-autofill:active {
   caret-color: #FFFFFF;
   transition: background-color 5000s ease-in-out 0s;
 }
+
+@media print {
+  @page {
+    margin: 0.7in;
+    size: auto;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0A0A0A !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-document-root {
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FFFFFF !important;
+    color: #0A0A0A !important;
+  }
+}
