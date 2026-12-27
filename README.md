@@ -4,6 +4,13 @@ ClauseFlow is a dark-mode luxury contract lifecycle management (CLM) platform co
 
 ---
 
+## Live Demo
+
+- **Web App:** [https://clause-flow-chi.vercel.app/](https://clause-flow-chi.vercel.app/)
+- **Deployment:** Frontend hosted on **Vercel** (`clause-flow-chi.vercel.app`) and backend API hosted on **Render**.
+
+---
+
 ## Key Capabilities
 
 - **Dark-Mode Editorial Aesthetic (`#0A0A0A` / `#8B001C`)**: High-contrast obsidian canvas paired with deep maroon accents, `Instrument Serif` display typography, and `Plus Jakarta Sans` UI copy.
