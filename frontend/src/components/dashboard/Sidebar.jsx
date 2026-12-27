@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { EASE_LUXURY, LUXURY_SPRING } from '../../lib/motion'
+import ClauseFlowLogo from '../ClauseFlowLogo'
 
 export const NAV_SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -30,11 +31,7 @@ function SidebarBody({ activeTab, onSelectTab, onSignOut, onCloseMobile, showClo
           aria-label="ClauseFlow Home"
           className="inline-flex items-center transition-opacity duration-200 hover:opacity-85"
         >
-          <img
-            src="/images/logo-dark.png"
-            alt="ClauseFlow"
-            className="block h-10 w-auto object-contain"
-          />
+          <ClauseFlowLogo theme="dark" layout="horizontal" size="md" />
         </Link>
 
         {showClose && (

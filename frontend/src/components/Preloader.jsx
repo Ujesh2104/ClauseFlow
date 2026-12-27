@@ -38,8 +38,8 @@ export default function Preloader({ onFinish }) {
       >
         <AnimatedLogo />
 
-        {/* Thin maroon progress line filling 0 -> 100% */}
-        <div className="mt-8 h-[2px] w-48 overflow-hidden rounded-full bg-white/12">
+        {/* Compact crimson progress bar with kinetic sweep */}
+        <div className="relative mt-5 h-[2px] w-32 overflow-hidden rounded-full bg-white/12 sm:w-36">
           <motion.div
             initial={{ scaleX: prefersReducedMotion ? 1 : 0 }}
             animate={{ scaleX: 1 }}
@@ -47,9 +47,21 @@ export default function Preloader({ onFinish }) {
               duration: prefersReducedMotion ? 0 : 2.05,
               ease: EASE_LUXURY,
             }}
-            className="h-full w-full origin-left rounded-full bg-[#8B001C]"
+            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#880826] via-[#B3102D] to-[#E11D48]"
           />
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              animate={{ x: ['-100%', '220%'] }}
+              transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/75 to-transparent"
+            />
+          )}
         </div>
+
+        <p className="mt-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium tracking-[0.04em] text-white/45">
+          Loading contract intelligence...
+        </p>
       </motion.div>
     </motion.div>
   )

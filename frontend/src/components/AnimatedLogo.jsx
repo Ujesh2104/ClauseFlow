@@ -1,199 +1,148 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { EASE_LUXURY } from '../lib/motion'
+import { ClauseFlowMark } from './ClauseFlowLogo'
 
-// Continuous interlocking infinity loop path inspired by the ClauseFlow brandmark
-const INFINITY_PATH =
-  'M 54 24 C 31 24, 16 36, 16 50 C 16 64, 31 76, 54 76 C 72 76, 84 62, 90 50 C 96 38, 108 24, 126 24 C 149 24, 164 36, 164 50 C 164 64, 149 76, 126 76 C 108 76, 96 62, 90 50 C 84 38, 72 24, 54 24 Z'
-
-const CLAUSE_LETTERS = 'Clause'.split('')
-const FLOW_LETTERS = 'Flow'.split('')
-
+// Compact (~35% scaled-down) kinetic loader with orbital rings,
+// unboxed intertwined crimson ribbon mark (~74px wide), and sleek wordmark.
 export default function AnimatedLogo({ short = false }) {
   const prefersReducedMotion = useReducedMotion()
-
-  const drawDuration = short ? 0.42 : 0.9
-  const fillDelay = short ? 0.18 : 0.72
-  const fillDuration = short ? 0.35 : 0.55
+  const speed = short ? 0.55 : 1
 
   return (
-    <div className="relative flex flex-col items-center select-none">
-      {/* Soft breathing maroon ambient glow behind the infinity mark */}
+    <div className="flex flex-col items-center select-none">
+      {/* Compact Kinetic Emblem Wrapper */}
+      <div className="relative flex h-24 w-24 items-center justify-center sm:h-[104px] sm:w-[104px]">
+        {/* Ambient Crimson Pulse Aura */}
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: prefersReducedMotion ? 0.25 : 0, scale: 0.8 }}
+          animate={
+            prefersReducedMotion
+              ? { opacity: 0.25, scale: 1 }
+              : {
+                  opacity: [0.18, 0.36, 0.18],
+                  scale: [0.9, 1.08, 0.9],
+                }
+          }
+          transition={{
+            duration: 2.2,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+          className="pointer-events-none absolute inset-2 rounded-full bg-[#880826]/45 blur-xl"
+        />
+
+        {/* Primary Kinetic Orbital Arc */}
+        <motion.svg
+          aria-hidden="true"
+          viewBox="0 0 100 100"
+          animate={prefersReducedMotion ? undefined : { rotate: 360 }}
+          transition={{
+            duration: 2.4,
+            repeat: Infinity,
+            ease: 'linear',
+          }}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            stroke="rgba(255,255,255,0.06)"
+            strokeWidth="1.25"
+          />
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            stroke="#B3102D"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeDasharray="68 225"
+          />
+        </motion.svg>
+
+        {/* Secondary Counter-Rotating Inner Orbit */}
+        <motion.svg
+          aria-hidden="true"
+          viewBox="0 0 100 100"
+          animate={prefersReducedMotion ? undefined : { rotate: -360 }}
+          transition={{
+            duration: 3.8,
+            repeat: Infinity,
+            ease: 'linear',
+          }}
+          className="pointer-events-none absolute inset-1.5 h-[calc(100%-0.75rem)] w-[calc(100%-0.75rem)]"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            stroke="rgba(225,29,72,0.38)"
+            strokeWidth="1.1"
+            strokeLinecap="round"
+            strokeDasharray="24 90 12 165"
+          />
+        </motion.svg>
+
+        {/* Official Unboxed Intertwined Crimson Ribbon SVG (compact ~74px width) */}
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.84 }}
+          animate={
+            prefersReducedMotion
+              ? { opacity: 1, scale: 1 }
+              : {
+                  opacity: 1,
+                  scale: [1, 1.04, 1],
+                  y: [0, -1.5, 0],
+                }
+          }
+          transition={{
+            opacity: { duration: 0.45 * speed, ease: EASE_LUXURY },
+            scale: { duration: 2.1, repeat: Infinity, ease: 'easeInOut' },
+            y: { duration: 2.1, repeat: Infinity, ease: 'easeInOut' },
+          }}
+          className="relative z-10"
+        >
+          <ClauseFlowMark
+            decorative
+            className="h-auto w-[70px] drop-shadow-[0_6px_18px_rgba(179,16,45,0.45)] sm:w-[76px]"
+          />
+        </motion.div>
+      </div>
+
+      {/* Modest Wordmark directly below the ribbon emblem */}
       <motion.div
-        aria-hidden="true"
-        animate={
-          prefersReducedMotion
-            ? { opacity: 0.28, scale: 1 }
-            : { opacity: [0.22, 0.44, 0.22], scale: [0.92, 1.12, 0.92] }
-        }
-        transition={
-          prefersReducedMotion
-            ? { duration: 0 }
-            : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }
-        }
-        className="pointer-events-none absolute -top-6 h-40 w-56 rounded-full bg-[#8B001C] blur-[68px]"
-      />
-
-      {/* Inline Infinity Ribbon Mark SVG (#8B001C -> #5E0012) */}
-      <div className="relative z-10 w-[144px] sm:w-[164px]">
-        <svg viewBox="0 0 180 100" fill="none" className="block h-auto w-full overflow-visible">
-          <defs>
-            <linearGradient id="cf-loader-ribbon" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#A30021" />
-              <stop offset="52%" stopColor="#8B001C" />
-              <stop offset="100%" stopColor="#5E0012" />
-            </linearGradient>
-
-            <linearGradient id="cf-loader-shadow" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="rgba(0,0,0,0)" />
-              <stop offset="42%" stopColor="rgba(0,0,0,0.42)" />
-              <stop offset="58%" stopColor="rgba(0,0,0,0.42)" />
-              <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-            </linearGradient>
-
-            <filter id="cf-streak-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2.2" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          {/* 1. Crisp outline path that draws itself (pathLength 0 -> 1) */}
-          <motion.path
-            d={INFINITY_PATH}
-            stroke="#A30021"
-            strokeWidth="12.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            initial={prefersReducedMotion ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 1 }}
-            animate={{ pathLength: 1, opacity: 1 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : drawDuration,
-              ease: EASE_LUXURY,
-            }}
-          />
-
-          {/* 2. Rich maroon gradient ribbon fills in cleanly after the draw */}
-          <motion.path
-            d={INFINITY_PATH}
-            stroke="url(#cf-loader-ribbon)"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : fillDuration,
-              delay: prefersReducedMotion ? 0 : fillDelay,
-              ease: EASE_LUXURY,
-            }}
-          />
-
-          {/* Subtle center interlock depth shadow */}
-          <motion.path
-            d="M 74 34 L 106 66"
-            stroke="url(#cf-loader-shadow)"
-            strokeWidth="16"
-            strokeLinecap="round"
-            initial={prefersReducedMotion ? { opacity: 0.7 } : { opacity: 0 }}
-            animate={{ opacity: 0.7 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : fillDuration,
-              delay: prefersReducedMotion ? 0 : fillDelay + 0.08,
-              ease: EASE_LUXURY,
-            }}
-          />
-
-          {/* 3. Continuous glowing light streak travelling around the loop */}
-          {!prefersReducedMotion && (
-            <motion.path
-              d={INFINITY_PATH}
-              stroke="#FFFFFF"
-              strokeOpacity={0.85}
-              strokeWidth="3.2"
-              strokeLinecap="round"
-              strokeDasharray="34 320"
-              filter="url(#cf-streak-glow)"
-              initial={{ strokeDashoffset: 354, opacity: 0 }}
-              animate={{
-                strokeDashoffset: [354, 0],
-                opacity: [0, 0.9, 0.9, 0],
-              }}
-              transition={{
-                duration: 1.75,
-                delay: short ? 0.1 : 0.45,
-                repeat: Infinity,
-                ease: 'linear',
-              }}
-            />
-          )}
-        </svg>
-      </div>
-
-      {/* Wordmark: "Clause" (#A30021) + "Flow" (white) */}
-      <div
-        aria-label="ClauseFlow"
-        className="relative z-10 mt-3 flex items-baseline font-['Plus_Jakarta_Sans',sans-serif] text-[30px] leading-none tracking-[-0.03em] sm:text-[34px]"
-      >
-        {prefersReducedMotion || short ? (
-          <>
-            <span className="font-semibold text-[#A30021]">Clause</span>
-            <span className="font-light text-white">Flow</span>
-          </>
-        ) : (
-          <>
-            <span className="inline-flex overflow-hidden font-semibold text-[#A30021]">
-              {CLAUSE_LETTERS.map((char, idx) => (
-                <motion.span
-                  key={`c-${idx}`}
-                  initial={{ y: 18, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  transition={{
-                    duration: 0.42,
-                    delay: 0.72 + idx * 0.045,
-                    ease: EASE_LUXURY,
-                  }}
-                  className="inline-block"
-                >
-                  {char}
-                </motion.span>
-              ))}
-            </span>
-            <span className="inline-flex overflow-hidden font-light text-white">
-              {FLOW_LETTERS.map((char, idx) => (
-                <motion.span
-                  key={`f-${idx}`}
-                  initial={{ y: 18, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  transition={{
-                    duration: 0.42,
-                    delay: 0.72 + (CLAUSE_LETTERS.length + idx) * 0.045,
-                    ease: EASE_LUXURY,
-                  }}
-                  className="inline-block"
-                >
-                  {char}
-                </motion.span>
-              ))}
-            </span>
-          </>
-        )}
-      </div>
-
-      {/* Tagline: fades in last */}
-      <motion.p
-        initial={prefersReducedMotion || short ? { opacity: 1 } : { opacity: 0, y: 6 }}
+        initial={{ opacity: prefersReducedMotion ? 1 : 0, y: prefersReducedMotion ? 0 : 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={
-          prefersReducedMotion || short
-            ? { duration: 0.2 }
-            : { duration: 0.48, delay: 1.32, ease: EASE_LUXURY }
-        }
-        className="relative z-10 mt-2 font-['Plus_Jakarta_Sans',sans-serif] text-[10px] font-medium uppercase tracking-[0.26em] text-white/50 sm:text-[10.5px]"
+        transition={{
+          duration: 0.5 * speed,
+          delay: prefersReducedMotion ? 0 : 0.18 * speed,
+          ease: EASE_LUXURY,
+        }}
+        className="mt-3 flex items-baseline font-['Plus_Jakarta_Sans',sans-serif] text-[22px] leading-none font-bold tracking-[-0.03em] sm:text-[24px]"
+      >
+        <span className="text-[#E11D48] drop-shadow-[0_2px_10px_rgba(225,29,72,0.28)]">
+          Clause
+        </span>
+        <span className="font-semibold text-white">Flow</span>
+      </motion.div>
+
+      <motion.span
+        initial={{ opacity: prefersReducedMotion ? 1 : 0 }}
+        animate={{ opacity: 0.5 }}
+        transition={{
+          duration: 0.55 * speed,
+          delay: prefersReducedMotion ? 0 : 0.28 * speed,
+          ease: EASE_LUXURY,
+        }}
+        className="mt-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[8.5px] font-medium uppercase tracking-[0.22em] text-white/55 sm:text-[9px]"
       >
         AI CONTRACT INTELLIGENCE
-      </motion.p>
+      </motion.span>
     </div>
   )
 }

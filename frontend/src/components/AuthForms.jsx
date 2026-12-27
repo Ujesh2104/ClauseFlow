@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import ClauseFlowLogo from './ClauseFlowLogo'
 
 export function LoginForm({
   onSwitchToRegister,
@@ -77,11 +78,7 @@ export function LoginForm({
   return (
     <div>
       <div className="mb-5 flex justify-center">
-        <img
-          src="/images/logo-dark.png"
-          alt="ClauseFlow"
-          className="block h-11 w-auto object-contain"
-        />
+        <ClauseFlowLogo theme="dark" layout="stacked" size="md" />
       </div>
 
       <h1 className="text-center font-['Instrument_Serif',serif] text-[clamp(2rem,7vw,2.25rem)] leading-[1.08] font-normal tracking-[-0.02em] text-white">
@@ -276,11 +273,7 @@ export function RegisterForm({ onSwitchToLogin, onRegisteredSuccess }) {
   return (
     <div>
       <div className="mb-5 flex justify-center">
-        <img
-          src="/images/logo-dark.png"
-          alt="ClauseFlow"
-          className="block h-11 w-auto object-contain"
-        />
+        <ClauseFlowLogo theme="dark" layout="stacked" size="md" />
       </div>
 
       <h1 className="text-center font-['Instrument_Serif',serif] text-[clamp(2rem,7vw,2.25rem)] leading-[1.08] font-normal tracking-[-0.02em] text-white">

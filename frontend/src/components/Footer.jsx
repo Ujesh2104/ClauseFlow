@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { EASE_LUXURY, VIEWPORT_REPLAY } from '../lib/motion'
+import ClauseFlowLogo from './ClauseFlowLogo'
 
 const FOOTER_COLUMNS = [
   {
@@ -148,25 +149,9 @@ export default function Footer() {
               <Link
                 to="/"
                 aria-label="ClauseFlow Home"
-                className="inline-flex items-baseline gap-2 focus:outline-none"
+                className="inline-flex items-center transition-opacity duration-200 hover:opacity-85 focus:outline-none"
               >
-                <span className="font-['Instrument_Serif',serif] text-3xl leading-none font-normal tracking-[-0.02em] text-white">
-                  ClauseFlow
-                </span>
-                <motion.span
-                  aria-hidden="true"
-                  animate={
-                    prefersReducedMotion
-                      ? undefined
-                      : { scale: [1, 1.35, 1], opacity: [1, 0.5, 1] }
-                  }
-                  transition={{
-                    duration: 2.6,
-                    repeat: Infinity,
-                    ease: 'easeInOut',
-                  }}
-                  className="h-2 w-2 rounded-full bg-[#8B001C] shadow-[0_0_10px_rgba(139,0,28,0.65)]"
-                />
+                <ClauseFlowLogo theme="dark" layout="horizontal" size="md" />
               </Link>
 
               <p className="mt-4 max-w-xs font-['Plus_Jakarta_Sans',sans-serif] text-sm leading-relaxed text-white/55">

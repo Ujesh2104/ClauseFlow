@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { FEATURE_GROUPS } from '../data/features'
 import { EASE_LUXURY } from '../lib/motion'
+import ClauseFlowLogo from './ClauseFlowLogo'
 import SmartSearchModal from './SmartSearchModal'
 
 const FEATURE_ICONS = {
@@ -49,7 +50,6 @@ const FEATURE_ICONS = {
 }
 
 export default function Navbar({ isReady = true }) {
-  const [logoError, setLogoError] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [activeMenu, setActiveMenu] = useState(null)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -179,18 +179,7 @@ export default function Navbar({ isReady = true }) {
               aria-label="ClauseFlow Home"
               className="absolute top-1/2 left-1/2 z-10 flex shrink-0 -translate-x-1/2 -translate-y-1/2 items-center transition-opacity duration-200 hover:opacity-85 xl:static xl:translate-x-0 xl:translate-y-0"
             >
-              {!logoError ? (
-                <img
-                  src="/images/logo.png"
-                  alt="ClauseFlow"
-                  onError={() => setLogoError(true)}
-                  className="block h-7 w-auto object-contain min-[400px]:h-8 sm:h-9"
-                />
-              ) : (
-                <span className="font-display text-[15px] font-extrabold tracking-tight text-[#141414] min-[400px]:text-base sm:text-lg">
-                  Clause<span className="text-[#8B001C]">Flow</span>
-                </span>
-              )}
+              <ClauseFlowLogo theme="light" layout="horizontal" size="md" />
             </Link>
 
             {/* Center: Desktop Navigation Links with Full Names & Short Centered Underline */}

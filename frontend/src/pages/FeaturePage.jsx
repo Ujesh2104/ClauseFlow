@@ -2,6 +2,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
 import Footer from '../components/Footer'
+import ClauseFlowLogo from '../components/ClauseFlowLogo'
 import { getFeatureBySlug } from '../data/features'
 import { EASE_LUXURY } from '../lib/motion'
 
@@ -23,11 +24,7 @@ export default function FeaturePage() {
             aria-label="ClauseFlow Home"
             className="inline-flex min-h-[44px] shrink-0 items-center transition-opacity duration-200 hover:opacity-85"
           >
-            <img
-              src="/images/logo-dark.png"
-              alt="ClauseFlow"
-              className="block h-9 w-auto object-contain sm:h-11"
-            />
+            <ClauseFlowLogo theme="dark" layout="horizontal" size="md" />
           </Link>
 
           <Link

@@ -23,8 +23,8 @@ export default function RouteLoader({ progressKey }) {
       >
         <AnimatedLogo short />
 
-        {/* Thin maroon progress line filling 0 -> 100% */}
-        <div className="mt-7 h-[2px] w-44 overflow-hidden rounded-full bg-white/12">
+        {/* Compact crimson progress bar with kinetic sweep */}
+        <div className="relative mt-4 h-[2px] w-32 overflow-hidden rounded-full bg-white/12">
           <motion.div
             key={progressKey}
             initial={{ scaleX: prefersReducedMotion ? 1 : 0 }}
@@ -33,9 +33,21 @@ export default function RouteLoader({ progressKey }) {
               duration: prefersReducedMotion ? 0 : 0.85,
               ease: EASE_LUXURY,
             }}
-            className="h-full w-full origin-left rounded-full bg-[#8B001C]"
+            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#880826] via-[#B3102D] to-[#E11D48]"
           />
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              animate={{ x: ['-100%', '220%'] }}
+              transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/75 to-transparent"
+            />
+          )}
         </div>
+
+        <p className="mt-2.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium tracking-[0.04em] text-white/45">
+          Loading contract intelligence...
+        </p>
       </motion.div>
     </motion.div>
   )

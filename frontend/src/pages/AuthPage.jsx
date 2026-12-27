@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, X } from 'lucide-react'
 import Footer from '../components/Footer'
+import ClauseFlowLogo from '../components/ClauseFlowLogo'
 import DemoSimulationModal from '../components/DemoSimulationModal'
 import { LoginForm, RegisterForm } from '../components/AuthForms'
 import { useAuth } from '../context/AuthContext'
@@ -286,11 +287,7 @@ export default function AuthPage({ initialMode = null }) {
                 className="w-full max-w-[420px] rounded-[28px] border border-white/10 bg-[#141416] p-6 shadow-[0_28px_70px_-20px_rgba(0,0,0,0.9)] will-change-transform sm:p-8"
               >
                 <div className="flex justify-center">
-                  <img
-                    src="/images/logo-dark.png"
-                    alt="ClauseFlow"
-                    className="block h-12 w-auto object-contain sm:h-14"
-                  />
+                  <ClauseFlowLogo theme="dark" layout="stacked" size="lg" showTagline />
                 </div>
 
                 <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row">

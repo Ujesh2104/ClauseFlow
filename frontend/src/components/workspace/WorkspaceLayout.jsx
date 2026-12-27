@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutlet } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import ClauseFlowLogo from '../ClauseFlowLogo'
 import {
   Activity,
   ArrowLeftRight,
@@ -137,11 +138,7 @@ function SidebarContent({
           aria-label="ClauseFlow Home"
           className="inline-flex items-center transition-opacity duration-200 hover:opacity-85"
         >
-          <img
-            src="/images/logo-dark.png"
-            alt="ClauseFlow"
-            className="block h-10 w-auto object-contain"
-          />
+          <ClauseFlowLogo theme="dark" layout="horizontal" size="md" />
         </Link>
 
         {showClose && (
@@ -352,11 +349,7 @@ export default function WorkspaceLayout({ children, isRouteReady = true }) {
         {/* Mobile Header */}
         <div className="no-print mb-6 flex min-h-[48px] items-center justify-between px-1 lg:hidden print:hidden">
           <Link to="/" aria-label="ClauseFlow Home" className="inline-flex min-h-[44px] items-center">
-            <img
-              src="/images/logo-dark.png"
-              alt="ClauseFlow"
-              className="block h-9 w-auto object-contain"
-            />
+            <ClauseFlowLogo theme="dark" layout="horizontal" size="sm" />
           </Link>
           <button
             type="button"
