@@ -7,6 +7,7 @@ import com.clauseflow.backend.entity.User;
 import com.clauseflow.backend.security.JwtAuthenticationFilter;
 import com.clauseflow.backend.security.JwtService;
 import com.clauseflow.backend.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -39,17 +40,19 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<UserResponse> login(
             @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response
     ) {
         User user = authService.authenticate(request);
         String token = jwtService.generateToken(user);
+        boolean isHttps = isHttpsRequest(httpRequest);
 
         ResponseCookie cookie = ResponseCookie.from(JwtAuthenticationFilter.AUTH_COOKIE_NAME, token)
                 .httpOnly(true)
-                .secure(false) // Set to true in production with HTTPS
+                .secure(isHttps)
                 .path("/")
                 .maxAge(jwtService.getExpirationSeconds())
-                .sameSite("Lax")
+                .sameSite(isHttps ? "None" : "Lax")
                 .build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -57,17 +60,30 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(HttpServletResponse response) {
+    public ResponseEntity<Map<String, String>> logout(
+            HttpServletRequest httpRequest,
+            HttpServletResponse response
+    ) {
+        boolean isHttps = isHttpsRequest(httpRequest);
+
         ResponseCookie cookie = ResponseCookie.from(JwtAuthenticationFilter.AUTH_COOKIE_NAME, "")
                 .httpOnly(true)
-                .secure(false) // Set to true in production with HTTPS
+                .secure(isHttps)
                 .path("/")
                 .maxAge(0)
-                .sameSite("Lax")
+                .sameSite(isHttps ? "None" : "Lax")
                 .build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
+    }
+
+    private boolean isHttpsRequest(HttpServletRequest request) {
+        if (request.isSecure()) {
+            return true;
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        return forwardedProto != null && "https".equalsIgnoreCase(forwardedProto.trim());
     }
 
     @GetMapping("/me")

@@ -1,10 +1,10 @@
 // ClauseFlow — Contract Bridge service (SignFlow, DealLink, HookPoint)
 // Uses Spring Boot REST APIs in Real Mode and localStorage in Demo Mode.
 
+import { API_BASE_URL } from './apiBase'
 import { getCurrentUser, isDemoSession } from './auth'
 import { getContracts, updateContractStatus } from './contracts'
 
-const API_BASE_URL = 'http://localhost:8080'
 const SIGNFLOW_KEY = 'clauseflow_signflow_envelopes'
 const DEALLINK_KEY = 'clauseflow_deallink_state'
 const HOOKPOINT_KEY = 'clauseflow_hookpoint_state'
@@ -37,7 +37,7 @@ async function fetchBridgeJson(path, options = {}) {
       ...options,
     })
   } catch {
-    throw new Error('Cannot reach the ClauseFlow backend at http://localhost:8080.')
+    throw new Error(`Cannot reach the ClauseFlow backend at ${API_BASE_URL}.`)
   }
 
   if (!response.ok) {

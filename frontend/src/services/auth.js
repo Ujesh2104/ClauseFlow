@@ -1,6 +1,6 @@
 // ClauseFlow — Hybrid Auth Service (Spring Boot HttpOnly cookie + Demo Mode localStorage)
 
-const API_BASE_URL = 'http://localhost:8080'
+import { API_BASE_URL } from './apiBase'
 
 const USERS_KEY = 'clauseflow_users'
 const SESSION_KEY = 'clauseflow_session'

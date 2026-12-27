@@ -6,8 +6,7 @@ import {
   updateContractStatus,
 } from './contracts'
 import { can, getActiveDemoRole } from './roles'
-
-const API_BASE_URL = 'http://localhost:8080'
+import { API_BASE_URL } from './apiBase'
 
 // In-memory store cloned from seeded version data for Demo Mode.
 const versionStore = new Map()

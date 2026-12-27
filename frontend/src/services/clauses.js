@@ -1,12 +1,12 @@
 // ClauseFlow — Clause & RiskLens analysis service (Backend API in Real Mode + Demo Mode fallback)
 
 import { MOCK_CLAUSES } from '../data/mockClauses'
+import { API_BASE_URL } from './apiBase'
 import { isDemoSession } from './auth'
 import { getContracts, updateCachedContractRiskScore } from './contracts'
 import { canAccessRoute, getActiveDemoRole } from './roles'
 import { computeOverallRiskScore, computeRiskAnalysisFromText } from '../utils/clauseRiskAnalyzer'
 
-const API_BASE_URL = 'http://localhost:8080'
 const RULES_STORAGE_KEY = 'clauseflow_playbook_rules'
 
 const riskCache = new Map()
@@ -131,7 +131,7 @@ export async function getRiskAnalysis(contractId, { force = false, contract = nu
     if (fallbackContract?.content) {
       return computeRiskAnalysisFromText(fallbackContract.content, contractId)
     }
-    throw new Error('Cannot reach the ClauseFlow backend at http://localhost:8080.')
+    throw new Error(`Cannot reach the ClauseFlow backend at ${API_BASE_URL}.`)
   }
 
   if (!response.ok) {
@@ -271,7 +271,7 @@ async function fetchPlaybookJson(path, options = {}) {
       ...options,
     })
   } catch {
-    throw new Error('Cannot reach the ClauseFlow backend at http://localhost:8080.')
+    throw new Error(`Cannot reach the ClauseFlow backend at ${API_BASE_URL}.`)
   }
 
   if (!response.ok) {

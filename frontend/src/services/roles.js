@@ -1,9 +1,8 @@
 // ClauseFlow — Single source of truth for RBAC permissions, route access, and members
 // Shared across routes, sidebar, dashboard links, action buttons, RoleKey, and services.
 
+import { API_BASE_URL } from './apiBase'
 import { getCurrentUser, isDemoSession, normalizeRole } from './auth'
-
-const API_BASE_URL = 'http://localhost:8080'
 
 export const ROLES = ['Admin', 'Legal', 'Sales']
 
@@ -317,7 +316,7 @@ async function fetchAdminJson(path, options = {}) {
       ...options,
     })
   } catch {
-    throw new Error('Cannot reach the ClauseFlow backend at http://localhost:8080.')
+    throw new Error(`Cannot reach the ClauseFlow backend at ${API_BASE_URL}.`)
   }
 
   if (!response.ok) {

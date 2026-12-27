@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:8080'
+import { API_BASE_URL } from './apiBase'
 
 async function postAiEndpoint(id, endpoint) {
   if (id === null || id === undefined || String(id).trim() === '') {
@@ -98,7 +98,7 @@ export async function askContractQuestion(id, message, history = []) {
       }),
     })
   } catch {
-    throw new Error('Cannot reach the ClauseFlow backend at http://localhost:8080.')
+    throw new Error(`Cannot reach the ClauseFlow backend at ${API_BASE_URL}.`)
   }
 
   if (!response.ok) {

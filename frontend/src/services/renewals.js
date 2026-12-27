@@ -1,8 +1,8 @@
 // ClauseFlow — Renewal reminder persistence service (Backend PostgreSQL in Real Mode + localStorage in Demo Mode)
 
+import { API_BASE_URL } from './apiBase'
 import { isDemoSession } from './auth'
 
-const API_BASE_URL = 'http://localhost:8080'
 const REMINDERS_KEY = 'clauseflow_renewal_reminders'
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

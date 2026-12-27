@@ -1,4 +1,5 @@
 import { MOCK_CONTRACTS } from '../data/mockContracts'
+import { API_BASE_URL } from './apiBase'
 import { getCurrentUser, isDemoSession } from './auth'
 import { can, canSeeAllContracts, getActiveDemoRole } from './roles'
 import { computeRiskAnalysisFromText } from '../utils/clauseRiskAnalyzer'
@@ -9,7 +10,6 @@ export {
   getContractRedlines,
 } from './ai'
 
-const API_BASE_URL = 'http://localhost:8080'
 const STATUS_OVERRIDES_KEY = 'clauseflow_contract_status_overrides'
 const DEMO_CREATED_KEY = 'clauseflow_demo_created_contracts'
 
@@ -253,7 +253,7 @@ async function fetchBackendJson(path, options = {}) {
     })
   } catch {
     throw new Error(
-      'Cannot reach the ClauseFlow backend at http://localhost:8080. Please ensure Spring Boot is running.'
+      `Cannot reach the ClauseFlow backend at ${API_BASE_URL}. Please ensure the backend server is running.`
     )
   }
 

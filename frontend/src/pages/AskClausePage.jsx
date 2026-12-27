@@ -12,14 +12,10 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { isDemoSession } from '../services/auth'
 import { getContracts } from '../services/contracts'
 import { getClauses } from '../services/clauses'
 import { askContractQuestion as postAskClause } from '../services/ai'
-import {
-  answerContractQuestion as answerDemoQuestion,
-  getSuggestedQuestions,
-} from '../utils/askClause'
+import { getSuggestedQuestions } from '../utils/askClause'
 import { EASE_LUXURY } from '../lib/motion'
 import {
   MAROON_GLOW_HOVER,
@@ -110,7 +106,6 @@ const ASSISTANT_MARKDOWN_COMPONENTS = {
 export default function AskClausePage() {
   const prefersReducedMotion = useReducedMotion()
   const scrollEndRef = useRef(null)
-  const demoMode = isDemoSession()
 
   const [contracts, setContracts] = useState([])
   const [activeContractId, setActiveContractId] = useState('')
@@ -214,17 +209,6 @@ export default function AskClausePage() {
       text: clean,
     })
 
-    if (demoMode) {
-      const result = answerDemoQuestion(clean, activeContract, clauses)
-      appendMessage(targetKey, {
-        id: `a-${Date.now() + 1}`,
-        role: 'assistant',
-        text: result.answer,
-        citations: result.citation ? [result.citation] : [],
-      })
-      return
-    }
-
     setSending(true)
     try {
       const data = await postAskClause(activeContract.id, clean, history)
@@ -321,12 +305,12 @@ export default function AskClausePage() {
       <motion.div variants={entranceItem} className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p
           className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium ${
-            !demoMode && activeSource === 'STANDARD'
+            activeSource === 'STANDARD'
               ? 'border-amber-200 bg-amber-50 text-amber-800'
               : 'border-neutral-200 bg-neutral-50 text-[#5C5B57]'
           }`}
         >
-          {demoMode || activeSource === 'STANDARD' ? (
+          {activeSource === 'STANDARD' ? (
             <ShieldEllipsis size={13} strokeWidth={2} className="text-[#880826]" />
           ) : (
             <Bot size={13} strokeWidth={2} className="text-[#880826]" />
